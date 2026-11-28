@@ -39,7 +39,19 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KIT_KEYSTORE }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kit.keystore"
+            # убираем пробелы и переносы строк, которые могли попасть при вставке
+            CLEAN=$(printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t')
+            echo "Длина секрета KIT_KEYSTORE после очистки: ${#CLEAN} символов (ожидается 2768)"
+            if ! printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/kit.keystore" 2>/dev/null; then
+              echo "::error::Секрет KIT_KEYSTORE — не base64. Вставь в него содержимое signing/KIT_KEYSTORE.txt (а пароль — в KIT_KEYSTORE_PASSWORD)."
+              exit 1
+            fi
+            MAGIC=$(head -c 4 "$RUNNER_TEMP/kit.keystore" | od -An -tx1 | tr -d ' ')
+            if [ "$MAGIC" != "feedfeed" ]; then
+              echo "::error::Секрет KIT_KEYSTORE раскодировался, но это не файл ключа (начало: $MAGIC). Проверь, что поля не перепутаны."
+              exit 1
+            fi
+            echo "Ключ подписи на месте ($(stat -c %s "$RUNNER_TEMP/kit.keystore") байт)"
             echo "KIT_KEYSTORE_FILE=$RUNNER_TEMP/kit.keystore" >> "$GITHUB_ENV"
           else
             echo "::warning::Секрет KIT_KEYSTORE не задан — APK подписан временным ключом, обновление потребует переустановки (и прогресс кота сбросится)."
