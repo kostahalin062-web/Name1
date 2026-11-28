@@ -58,10 +58,30 @@ jobs:
             echo "::warning::Секрет KIT_KEYSTORE не задан — APK подписан временным ключом, обновление потребует переустановки (и прогресс кота сбросится)."
           fi
 
-      - name: Собрать APK
+      - name: Проверить пароль ключа
+        if: env.KIT_KEYSTORE_FILE != ''
         env:
           KIT_KEYSTORE_PASSWORD: ${{ secrets.KIT_KEYSTORE_PASSWORD }}
-        run: gradle -p android --no-daemon assembleRelease
+        run: |
+          # пароль мог прийти с пробелом или переносом строки — убираем
+          PW=$(printf '%s' "$KIT_KEYSTORE_PASSWORD" | tr -d ' \r\n\t')
+          echo "Длина пароля после очистки: ${#PW} (ожидается 24)"
+          if keytool -list -keystore "$KIT_KEYSTORE_FILE" -storepass "$PW" -alias kit > /dev/null 2>&1; then
+            echo "Пароль подходит, ключ kit найден"
+            echo "::add-mask::$PW"
+            echo "KIT_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          else
+            echo "::error::Пароль из секрета KIT_KEYSTORE_PASSWORD не подходит к ключу (длина ${#PW}, ожидается 24). Вставь в него содержимое signing/KIT_KEYSTORE_PASSWORD.txt."
+            exit 1
+          fi
+
+      - name: Собрать APK
+        run: |
+          set -o pipefail
+          gradle -p android --no-daemon assembleRelease 2>&1 | tee build.log || {
+            grep -A8 'What went wrong' build.log | head -12 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
 
       - name: Проверить, что внутри есть страница и фото
         run: |
