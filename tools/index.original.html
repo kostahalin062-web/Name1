@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кiт — тамагочи</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbf4ea;--card:#fff;--ink:#3b2f27;--mute:#8a7a6c;--acc:#e08a3c;--acc2:#f6d7b5;
+--food:#e9883f;--mood:#e4607a;--energy:#5b8def;--clean:#3fb39a;--r:22px}
+@media (prefers-color-scheme:dark){:root{--bg:#1f1a16;--card:#2b241f;--ink:#f3e8dc;--mute:#b3a291;--acc2:#4a3a2c}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:440px;padding:14px 14px 28px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+h1{margin:0;font-size:28px;font-weight:900;cursor:pointer;user-select:none}
+.pill{background:var(--card);border-radius:99px;padding:6px 12px;font-weight:700;box-shadow:0 2px 8px #0001;font-size:15px}
+.stage{position:relative;border-radius:var(--r);overflow:hidden;aspect-ratio:1/1;background:#000;box-shadow:0 6px 24px #0002}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .45s}
+.stage.sleeping img{filter:brightness(.62) saturate(.8)}
+.bubble{position:absolute;left:12px;right:12px;bottom:12px;background:#fffffff0;color:#3b2f27;border-radius:16px;padding:10px 14px;font-weight:700;font-size:16px;box-shadow:0 4px 14px #0003;transition:transform .25s,opacity .25s}
+.bubble.hide{opacity:0;transform:translateY(10px)}
+.tag{position:absolute;top:12px;left:12px;background:#000a;color:#fff;border-radius:99px;padding:5px 11px;font-weight:700;font-size:14px}
+.zzz{position:absolute;top:12px;right:14px;font-size:26px;display:none;animation:fl 2s infinite}
+.sleeping .zzz{display:block}
+@keyframes fl{50%{transform:translateY(-6px)}}
+.heart{position:absolute;font-size:30px;pointer-events:none;animation:up 1s forwards}
+@keyframes up{to{transform:translateY(-90px) scale(1.4);opacity:0}}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.bar{background:var(--card);border-radius:16px;padding:9px 12px;box-shadow:0 2px 8px #0001}
+.bar .l{display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:6px}
+.track{height:9px;background:var(--acc2);border-radius:9px;overflow:hidden}
+.fill{height:100%;border-radius:9px;transition:width .4s}
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+button{font:inherit;font-weight:700;border:0;border-radius:16px;padding:12px 6px;background:var(--card);color:var(--ink);box-shadow:0 2px 8px #0001;cursor:pointer;font-size:15px;line-height:1.2}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.45}
+button .e{display:block;font-size:24px;margin-bottom:2px}
+.sheet{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet.on{display:flex}
+.panel{background:var(--bg);width:100%;max-width:440px;border-radius:24px 24px 0 0;padding:18px 16px 26px}
+.panel h2{margin:0 0 12px;font-size:21px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.close{width:100%;margin-top:12px;background:transparent;box-shadow:none;color:var(--mute)}
+.game{position:relative;height:300px;background:linear-gradient(#bfe3ff,#6fb6ef);border-radius:18px;overflow:hidden;touch-action:manipulation}
+.fish{position:absolute;font-size:38px;cursor:pointer;user-select:none;transition:transform .1s}
+.ghead{display:flex;justify-content:space-between;font-weight:900;margin-bottom:8px}
+.party img{animation:spin .5s infinite alternate}
+@keyframes spin{from{transform:rotate(-4deg) scale(1.03)}to{transform:rotate(4deg) scale(1.08)}}
+.foot{text-align:center;color:var(--mute);font-size:13px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 id="title">Кiт 🐾</h1>
+    <div style="display:flex;gap:6px"><span class="pill" id="days">📅 1 д.</span><span class="pill" id="coins">🪙 20</span></div>
+  </header>
+
+  <div class="stage" id="stage">
+    <img id="imgA" alt="Кiт"><img id="imgB" alt="" style="opacity:0">
+    <span class="tag" id="tag">😺 Смотрит на тебя</span>
+    <span class="zzz">💤</span>
+    <div class="bubble hide" id="bubble"></div>
+  </div>
+
+  <div class="bars">
+    <div class="bar"><div class="l"><span>🍗 Сытость</span><span id="vFood"></span></div><div class="track"><div class="fill" id="bFood" style="background:var(--food)"></div></div></div>
+    <div class="bar"><div class="l"><span>😊 Настроение</span><span id="vMood"></span></div><div class="track"><div class="fill" id="bMood" style="background:var(--mood)"></div></div></div>
+    <div class="bar"><div class="l"><span>⚡ Энергия</span><span id="vEnergy"></span></div><div class="track"><div class="fill" id="bEnergy" style="background:var(--energy)"></div></div></div>
+    <div class="bar"><div class="l"><span>🪮 Чистота</span><span id="vClean"></span></div><div class="track"><div class="fill" id="bClean" style="background:var(--clean)"></div></div></div>
+  </div>
+
+  <div class="btns">
+    <button id="feedBtn"><span class="e">🍗</span>Покормить</button>
+    <button id="petBtn"><span class="e">✋</span>Погладить</button>
+    <button id="playBtn"><span class="e">🐟</span>Поиграть</button>
+    <button id="brushBtn"><span class="e">🪮</span>Вычесать</button>
+    <button id="sleepBtn"><span class="e">😴</span>Уложить</button>
+    <button id="treatBtn"><span class="e">🎁</span>Сюрприз</button>
+  </div>
+  <div class="foot">Шкалы падают на 10% каждые 3 часа, даже когда приложение закрыто</div>
+</div>
+
+<div class="sheet" id="foodSheet"><div class="panel">
+  <h2>Чем кормим?</h2>
+  <div class="row">
+    <button data-food="5,25"><span class="e">🥣</span>Корм<br>🪙 5</button>
+    <button data-food="15,45"><span class="e">🐟</span>Рыбка<br>🪙 15</button>
+    <button data-food="30,70"><span class="e">🥛</span>Сметана<br>🪙 30</button>
+  </div>
+  <button class="close" data-close>Закрыть</button>
+</div></div>
+
+<div class="sheet" id="gameSheet"><div class="panel">
+  <div class="ghead"><span>🐟 Поймай рыбку!</span><span id="gTime">15 с</span><span id="gScore">0</span></div>
+  <div class="game" id="game"></div>
+  <button class="close" id="gClose">Закрыть</button>
+</div></div>
+
+<script>
+const P = {
+  idle:5, proud:2, pet:4, sniff:1, sleepy:3, sleep:7, meow:1, play:4, offended:2, grumpy:2, hide:2
+};
+const TAGS = {
+  idle:'😺 Смотрит на тебя', proud:'😼 Важный', pet:'😻 Мурчит', sniff:'👃 Нюхает экран',
+  sleepy:'🥱 Клюёт носом', sleep:'😴 Спит', meow:'🙀 Орёт: дай еды!', play:'🎾 Играет',
+  offended:'😾 Обиделся', grumpy:'😤 Недоволен', hide:'📦 Спрятался'
+};
+const DECAY = 10/(3*3600*1000); // 10% за 3 часа
+const KEY='kit-tamagotchi-v1';
+let S = {food:80,mood:80,energy:80,clean:80,coins:20,born:Date.now(),last:Date.now(),sleeping:false,sleepAt:0};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s)S=Object.assign(S,s);}catch(e){}
+
+const $=id=>document.getElementById(id);
+const clamp=v=>Math.max(0,Math.min(100,v));
+let cur='idle', front='imgA', lockUntil=0, bubbleT;
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function pic(cat){return `img/kit_${cat}_${1+Math.floor(Math.random()*P[cat])}.jpg`;}
+function show(cat,force){
+  if(cat===cur && !force) return;
+  cur=cat;
+  const nxt = front==='imgA'?'imgB':'imgA';
+  const el=$(nxt); el.onload=()=>{el.style.opacity=1;$(front).style.opacity=0;front=nxt;};
+  el.src=pic(cat);
+  $('tag').textContent=TAGS[cat];
+}
+function say(t,ms=2600){const b=$('bubble');b.textContent=t;b.classList.remove('hide');clearTimeout(bubbleT);bubbleT=setTimeout(()=>b.classList.add('hide'),ms);}
+function hearts(e='❤️',n=3){const st=$('stage');for(let i=0;i<n;i++){const h=document.createElement('span');h.className='heart';h.textContent=e;h.style.left=(25+Math.random()*50)+'%';h.style.top=(40+Math.random()*25)+'%';h.style.animationDelay=(i*.12)+'s';st.appendChild(h);setTimeout(()=>h.remove(),1400);}}
+function act(cat,ms=3500){show(cat,true);lockUntil=Date.now()+ms;}
+
+function tick(){
+  const now=Date.now(), dt=now-S.last; S.last=now;
+  const d=dt*DECAY;
+  S.food=clamp(S.food-d); S.clean=clamp(S.clean-d*.7);
+  S.mood=clamp(S.mood-d*(S.food<25?1.6:1));
+  if(S.sleeping){S.energy=clamp(S.energy+dt*(100/(20*60*1000))); if(S.energy>=100){S.sleeping=false;say('Выспался! Мяу ☀️');}}
+  else S.energy=clamp(S.energy-d);
+  render(); save();
+}
+function moodCat(){
+  if(S.sleeping) return 'sleep';
+  if(S.food<25) return 'meow';
+  if(S.energy<25) return 'sleepy';
+  if(S.mood<25) return S.clean<30?'grumpy':'offended';
+  if(S.mood>80 && S.food>70) return 'proud';
+  return 'idle';
+}
+function render(){
+  for(const [k,id] of [['food','Food'],['mood','Mood'],['energy','Energy'],['clean','Clean']]){
+    $('b'+id).style.width=S[k]+'%'; $('v'+id).textContent=Math.round(S[k])+'%';
+  }
+  $('coins').textContent='🪙 '+S.coins;
+  $('days').textContent='📅 '+(1+Math.floor((Date.now()-S.born)/86400000))+' д.';
+  $('stage').classList.toggle('sleeping',S.sleeping);
+  $('sleepBtn').innerHTML=S.sleeping?'<span class="e">⏰</span>Разбудить':'<span class="e">😴</span>Уложить';
+  if(Date.now()>lockUntil) show(moodCat());
+}
+function needAwake(){
+  if(!S.sleeping) return true;
+  say('Тсс… он спит 💤 Сначала разбуди');return false;
+}
+
+// Кнопки
+$('feedBtn').onclick=()=>{if(needAwake())$('foodSheet').classList.add('on');};
+document.querySelectorAll('[data-food]').forEach(b=>b.onclick=()=>{
+  const [cost,plus]=b.dataset.food.split(',').map(Number);
+  if(S.coins<cost){say('Не хватает монеток 🪙 Поиграй с котом!');return;}
+  if(S.food>95){say('Он отворачивается — уже сытый 😼');$('foodSheet').classList.remove('on');return;}
+  S.coins-=cost;S.food=clamp(S.food+plus);S.mood=clamp(S.mood+plus/5);
+  $('foodSheet').classList.remove('on');
+  act('sniff',2500);hearts('🍗',2);
+  say(['Ням-ням! 😋','Хрум-хрум… мрр','Ещё! Ещё!'][Math.floor(Math.random()*3)]);
+  tick();
+});
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.sheet').classList.remove('on'));
+
+$('petBtn').onclick=()=>{
+  if(!needAwake())return;
+  if(Math.random()<.2){S.mood=clamp(S.mood-5);act('grumpy');say('Погладил по животу… ЦАП! 😾');}
+  else{S.mood=clamp(S.mood+12);act('pet');hearts();say(['Мрррр… 😻','Ещё за ушком!','Мур-мур-мур'][Math.floor(Math.random()*3)]);}
+  if(Math.random()<.08) setTimeout(catEvent,3600);
+  tick();
+};
+$('brushBtn').onclick=()=>{
+  if(!needAwake())return;
+  if(S.clean>90){act('offended');say('Он и так красивый. Хватит 😤');return;}
+  S.clean=clamp(S.clean+30);S.mood=clamp(S.mood+(Math.random()<.3?-4:6));
+  act('proud');hearts('✨',3);say('Шерсть везде… но кот сияет ✨');tick();
+};
+$('sleepBtn').onclick=()=>{
+  if(S.sleeping){S.sleeping=false;S.mood=clamp(S.mood-15);act('offended',4000);say('Разбудил… он обиделся 😾 −15% настроения');}
+  else if(S.energy>85){act('play');say('Не хочет спать — хочет играть! 🎾');}
+  else{S.sleeping=true;S.sleepAt=Date.now();say('Сладких снов 💤 Энергия восстановится за 20 минут');}
+  tick();
+};
+$('treatBtn').onclick=()=>{if(needAwake())catEvent();};
+
+// Кошачьи выходки
+function catEvent(){
+  const evs=[
+    ()=>{act('play');S.mood=clamp(S.mood+5);say('Уронил чашку со стола и смотрит тебе в глаза ☕😼');},
+    ()=>{act('hide');say('Залез в плед и делает вид, что его нет 📦');},
+    ()=>{act('proud');S.coins+=10;hearts('🧦',2);say('Принёс тебе носок! Это подарок 🧦 +10 🪙');},
+    ()=>{act('play');S.energy=clamp(S.energy-10);say('Ночной тыгыдык по всей квартире! 💨');},
+    ()=>{act('sniff');say('Внимательно нюхает экран. Проверяет, ты ли это 👃');},
+    ()=>{act('meow');say('МЯЯЯУ! Просто так. Захотелось 🙀');},
+  ];
+  if(Math.random()<.01){act('proud',5000);S.coins+=50;say('✉️ Редкое событие! Кот принёс загадочное письмо: «Ты лучший хозяин». +50 🪙',5000);hearts('✉️',4);}
+  else evs[Math.floor(Math.random()*evs.length)]();
+  tick();
+}
+
+// Мини-игра
+let gTimer,gSpawn,gScore=0,gLeft=15;
+$('playBtn').onclick=()=>{
+  if(!needAwake())return;
+  if(S.energy<15){act('sleepy');say('Слишком устал для игр 🥱');return;}
+  gScore=0;gLeft=15;$('gScore').textContent='🐟 0';$('gTime').textContent='⏱ 15 с';$('game').innerHTML='';
+  $('gameSheet').classList.add('on');act('play',16000);
+  gSpawn=setInterval(spawn,620);
+  gTimer=setInterval(()=>{gLeft--;$('gTime').textContent='⏱ '+gLeft+' с';if(gLeft<=0)endGame();},1000);
+};
+function spawn(){
+  const g=$('game'),f=document.createElement('span');f.className='fish';
+  f.textContent=Math.random()<.12?'🐠':'🐟';
+  f.style.left=(Math.random()*80+5)+'%';f.style.top=(Math.random()*75+5)+'%';
+  f.onpointerdown=()=>{gScore+=f.textContent==='🐠'?3:1;$('gScore').textContent='🐟 '+gScore;f.style.transform='scale(0)';setTimeout(()=>f.remove(),100);};
+  g.appendChild(f);setTimeout(()=>f.remove(),1100);
+}
+function endGame(){
+  clearInterval(gTimer);clearInterval(gSpawn);
+  const coins=gScore;S.coins+=coins;S.mood=clamp(S.mood+Math.min(25,gScore*2));S.energy=clamp(S.energy-10);
+  $('game').innerHTML=`<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#fff;text-shadow:0 2px 6px #0005">Поймано: ${gScore}<br>+${coins} 🪙</div>`;
+  say(gScore>=15?'Ты мастер рыбалки! 😻':'Неплохо! Кот доволен 😺');tick();
+}
+$('gClose').onclick=()=>{if(gLeft>0)endGame();$('gameSheet').classList.remove('on');lockUntil=Date.now()+2500;};
+
+// Секрет: 5 тапов по названию за 3 секунды
+let taps=[];
+$('title').onclick=()=>{const n=Date.now();taps=taps.filter(t=>n-t<3000);taps.push(n);
+  if(taps.length>=5){taps=[];party();}};
+function party(){
+  const st=$('stage');st.classList.add('party');let i=0;const cats=['proud','play','pet','idle','meow','play'];
+  say('🎉 Секретный танец кота! 🕺',4200);hearts('🎵',5);
+  const iv=setInterval(()=>{show(cats[i++%cats.length],true);if(i>8){clearInterval(iv);st.classList.remove('party');lockUntil=0;render();}},450);
+  lockUntil=Date.now()+5000;
+}
+
+// Ночью кот засыпает сам
+const h=new Date().getHours();
+if(h>=0&&h<6&&!S.sleeping&&S.energy<90){S.sleeping=true;}
+
+$('imgA').src=pic(moodCat());cur=moodCat();$('tag').textContent=TAGS[cur];
+tick();setInterval(tick,5000);
+setTimeout(()=>say(S.food<25?'Мяу! Я голодный 🙀':'Мяу! Привет 👋'),600);
+</script>
+</body>
+</html>

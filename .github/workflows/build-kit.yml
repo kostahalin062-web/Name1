@@ -1,0 +1,74 @@
+name: Собрать «Кiт — тамагочи» (APK)
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - 'photos.json'
+      - 'img/**'
+      - 'fonts/**'
+      - '.github/workflows/build-kit.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-kit
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Ключ подписи из секрета (тот же, что у «Будильника»)
+        env:
+          KEYSTORE_B64: ${{ secrets.BUDILNIK_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kit.keystore"
+            echo "BUDILNIK_KEYSTORE_FILE=$RUNNER_TEMP/kit.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Секрет BUDILNIK_KEYSTORE не задан — APK подписан временным ключом, обновление потребует переустановки (и прогресс кота сбросится)."
+          fi
+
+      - name: Собрать APK
+        env:
+          BUDILNIK_KEYSTORE_PASSWORD: ${{ secrets.BUDILNIK_KEYSTORE_PASSWORD }}
+        run: gradle -p android --no-daemon assembleRelease
+
+      - name: Проверить, что внутри есть страница и фото
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk kit.apk
+          unzip -l kit.apk | grep -E 'assets/web/(index.html|photos.json|fonts/Nunito.ttf)'
+          echo "фото в APK: $(unzip -l kit.apk | grep -c 'assets/web/img/kit_')"
+          ls -la kit.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kit-apk
+          path: kit.apk
+
+      - name: Выложить в релиз «kit-latest»
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kit-latest
+          name: Кiт — тамагочи (последняя сборка)
+          body: |
+            Скачай `kit.apk` на телефон и установи (разреши установку из этого источника).
+            Сборка из коммита ${{ github.sha }}.
+          files: kit.apk
+          make_latest: false

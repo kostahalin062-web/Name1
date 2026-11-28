@@ -1,0 +1,9 @@
+# исходники фото из канала (43 МБ) — в приложение идут сжатые копии из img/
+raw/
+tools/candidates.json
+__pycache__/
+android/.gradle/
+android/build/
+android/app/build/
+*.keystore
+*.jks

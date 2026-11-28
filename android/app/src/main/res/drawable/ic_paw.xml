@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Лапка для строки уведомлений (одноцветная) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,12.5c-2.9,0 -5.5,2.9 -5.5,5.3c0,1.7 1.4,2.7 3,2.7c1,0 1.6,-0.5 2.5,-0.5s1.5,0.5 2.5,0.5c1.6,0 3,-1 3,-2.7C17.5,15.4 14.9,12.5 12,12.5z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M6,8.5m-2,0a2,2.5 0,1 1,4 0a2,2.5 0,1 1,-4 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.5,5m-2,0a2,2.5 0,1 1,4 0a2,2.5 0,1 1,-4 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M14.5,5m-2,0a2,2.5 0,1 1,4 0a2,2.5 0,1 1,-4 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18,8.5m-2,0a2,2.5 0,1 1,4 0a2,2.5 0,1 1,-4 0" />
+</vector>
