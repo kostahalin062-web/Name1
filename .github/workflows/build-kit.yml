@@ -34,20 +34,20 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ключ подписи из секрета (тот же, что у «Будильника»)
+      - name: Ключ подписи из секрета KIT_KEYSTORE
         env:
-          KEYSTORE_B64: ${{ secrets.BUDILNIK_KEYSTORE }}
+          KEYSTORE_B64: ${{ secrets.KIT_KEYSTORE }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kit.keystore"
-            echo "BUDILNIK_KEYSTORE_FILE=$RUNNER_TEMP/kit.keystore" >> "$GITHUB_ENV"
+            echo "KIT_KEYSTORE_FILE=$RUNNER_TEMP/kit.keystore" >> "$GITHUB_ENV"
           else
-            echo "::warning::Секрет BUDILNIK_KEYSTORE не задан — APK подписан временным ключом, обновление потребует переустановки (и прогресс кота сбросится)."
+            echo "::warning::Секрет KIT_KEYSTORE не задан — APK подписан временным ключом, обновление потребует переустановки (и прогресс кота сбросится)."
           fi
 
       - name: Собрать APK
         env:
-          BUDILNIK_KEYSTORE_PASSWORD: ${{ secrets.BUDILNIK_KEYSTORE_PASSWORD }}
+          KIT_KEYSTORE_PASSWORD: ${{ secrets.KIT_KEYSTORE_PASSWORD }}
         run: gradle -p android --no-daemon assembleRelease
 
       - name: Проверить, что внутри есть страница и фото
@@ -56,6 +56,8 @@ jobs:
           unzip -l kit.apk | grep -E 'assets/web/(index.html|photos.json|fonts/Nunito.ttf)'
           echo "фото в APK: $(unzip -l kit.apk | grep -c 'assets/web/img/kit_')"
           ls -la kit.apk
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          echo "Подпись APK:"; "$SIGNER" verify --print-certs kit.apk | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
 
       - uses: actions/upload-artifact@v4
         with:

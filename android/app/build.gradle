@@ -13,9 +13,9 @@ tasks.register('copyWeb', Copy) {
 }
 preBuild.dependsOn 'copyWeb'
 
-// Постоянный ключ (тот же секрет, что у «Будильника») — тогда новая версия ставится
+// Постоянный ключ (секреты KIT_KEYSTORE / KIT_KEYSTORE_PASSWORD) — тогда новая версия ставится
 // поверх старой и прогресс кота не теряется. Без него — временный debug-ключ.
-def ks = System.getenv('BUDILNIK_KEYSTORE_FILE')
+def ks = System.getenv('KIT_KEYSTORE_FILE')
 def hasKey = ks != null && file(ks).exists()
 
 android {
@@ -34,9 +34,9 @@ android {
         if (hasKey) {
             shared {
                 storeFile file(ks)
-                storePassword System.getenv('BUDILNIK_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('BUDILNIK_KEY_ALIAS') ?: 'budilnik'
-                keyPassword System.getenv('BUDILNIK_KEYSTORE_PASSWORD')
+                storePassword System.getenv('KIT_KEYSTORE_PASSWORD')
+                keyAlias 'kit'
+                keyPassword System.getenv('KIT_KEYSTORE_PASSWORD')
             }
         }
     }
