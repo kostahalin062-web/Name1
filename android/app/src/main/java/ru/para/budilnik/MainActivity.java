@@ -129,6 +129,9 @@ public class MainActivity extends Activity {
 
     private LocalDateTime at(int minutes) { return day.atStartOfDay().plusMinutes(minutes); }
 
+    /** The chosen window at its nearest occurrence (so a daytime nap works on any card). */
+    private LocalDateTime[] window() { return Alarms.nearest(at(fromMin), at(toMin), LocalDateTime.now()); }
+
     private static long epoch(LocalDateTime t) { return t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); }
 
     private static LocalDateTime fromEpoch(long ms) { return LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault()); }
@@ -350,16 +353,16 @@ public class MainActivity extends Activity {
             preview.setTextColor(ui.danger);
             return;
         }
-        List<LocalDateTime> all = Alarms.times(at(fromMin), at(toMin), iv);
+        LocalDateTime[] w = window();
+        List<LocalDateTime> all = Alarms.times(w[0], w[1], iv);
         List<String> list = new ArrayList<>();
         for (LocalDateTime t : all) list.add(hm(t));
         String shown = list.size() <= 12 ? String.join(", ", list)
                 : String.join(", ", list.subList(0, 6)) + " … " + String.join(", ", list.subList(list.size() - 2, list.size()));
-        String text = count(list.size()) + ": " + shown;
+        String text = prettyDay(w[1].toLocalDate()) + " · " + count(list.size()) + ": " + shown;
         int skipped = all.size() - settable(all).size();
         if (skipped > 0) {
-            text += "\n" + (skipped == all.size() ? "Все" : count(skipped) + " из них")
-                    + " не поставить: «Часы» умеют ставить только на ближайшие 24 часа.";
+            text += "\n" + count(skipped) + " из них уже прошли — их не поставлю.";
             preview.setTextColor(ui.danger);
         } else {
             preview.setTextColor(ui.muted);
@@ -475,19 +478,17 @@ public class MainActivity extends Activity {
         if (!pending.isEmpty() || waitingClock) return;
         if (fromMin > toMin) { toast("Время «с» должно быть раньше, чем «по»"); return; }
         if (!Alarms.hasClock(this)) { toast("Не нашёл приложение «Часы»"); return; }
-        List<LocalDateTime> all = Alarms.times(at(fromMin), at(toMin), store.intervalMin());
-        List<LocalDateTime> ok = settable(all);
+        LocalDateTime[] win = window();
+        List<LocalDateTime> ok = settable(Alarms.times(win[0], win[1], store.intervalMin()));
         if (ok.isEmpty()) {
-            toast(at(toMin).isAfter(LocalDateTime.now())
-                    ? "Пока рано: «Часы» ставят будильник только на ближайшие 24 часа"
-                    : "Это время уже прошло");
+            toast("Это время уже прошло");
             return;
         }
-        Store.Series old = store.seriesFor(day.toString());
+        Store.Series old = store.overlapping(epoch(ok.get(0)), epoch(ok.get(ok.size() - 1)));
         if (old != null) {
             new AlertDialog.Builder(this)
                     .setTitle("Уже поставлено")
-                    .setMessage("На " + prettyDay(day).toLowerCase(Locale.ROOT) + " уже стоят будильники "
+                    .setMessage("На " + prettyDay(fromEpoch(old.start).toLocalDate()).toLowerCase(Locale.ROOT) + " уже стоят будильники "
                             + hm(fromEpoch(old.start)) + "–" + hm(fromEpoch(old.lastTime()))
                             + ". Новые добавятся к ним — лишние потом удали в «Часах».")
                     .setPositiveButton("Поставить", (d, w) -> start(ok))
@@ -500,13 +501,25 @@ public class MainActivity extends Activity {
     }
 
     private void start(List<LocalDateTime> times) {
+        LocalDateTime last = times.get(times.size() - 1);
+        LocalDate d = last.toLocalDate();
+        // Lesson text only when the series ends shortly before the "get up by" time of a lesson
+        // (that lesson may be the next day, if the alarms ring the evening before).
+        LocalDate lessonDay = d;
+        LocalDateTime wake = wakeFor(d);
+        if (wake == null || last.isAfter(wake)) {
+            lessonDay = d.plusDays(1);
+            wake = wakeFor(lessonDay);
+        }
+        boolean beforeLesson = wake != null && !last.isAfter(wake) && Duration.between(last, wake).toMinutes() < 60;
+        if (!beforeLesson) lessonDay = d;
         Store.Series s = new Store.Series();
-        s.id = day + "-" + System.nanoTime();
-        s.dateKey = day.toString();
+        s.id = lessonDay + "-" + System.nanoTime();
+        s.dateKey = lessonDay.toString();
         s.start = epoch(times.get(0));
-        s.end = epoch(times.get(times.size() - 1));
+        s.end = epoch(last);
         s.interval = store.intervalMin();
-        s.label = Plan.labelFor(schedule, day);
+        s.label = beforeLesson ? Plan.labelFor(schedule, lessonDay) : "Будильник";
         pendingSeries = s;
         pendingLabel = s.label;
         pending.clear();

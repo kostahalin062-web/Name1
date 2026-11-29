@@ -151,6 +151,42 @@ public class LogicTest {
         assertFalse("more than 24 h would ring a day too early", Alarms.settable(dt(27, 21, 1), now));
     }
 
+    @Test public void daytimeNapOnTomorrowsCardMovesToToday() {
+        // 10:30, morning already passed, the card shows tomorrow; nap alarms 13:00–13:30
+        LocalDateTime[] w = Alarms.nearest(dt(30, 13, 0), dt(30, 13, 30), dt(29, 10, 30));
+        assertEquals(dt(29, 13, 0), w[0]);
+        assertEquals(dt(29, 13, 30), w[1]);
+        for (LocalDateTime t : Alarms.times(w[0], w[1], 5)) assertTrue(Alarms.settable(t, dt(29, 10, 30)));
+    }
+
+    @Test public void morningWindowStaysOnTomorrowInTheEvening() {
+        LocalDateTime[] w = Alarms.nearest(dt(30, 5, 0), dt(30, 5, 30), dt(29, 21, 0));
+        assertEquals(dt(30, 5, 0), w[0]);
+        assertEquals(dt(30, 5, 30), w[1]);
+    }
+
+    @Test public void passedWindowMovesToTheNextDay() {
+        // at 14:00 a 13:00–13:30 window chosen on today's card means tomorrow
+        LocalDateTime[] w = Alarms.nearest(dt(29, 13, 0), dt(29, 13, 30), dt(29, 14, 0));
+        assertEquals(dt(30, 13, 0), w[0]);
+    }
+
+    @Test public void windowInProgressKeepsTheRestToday() {
+        // at 13:10 the window 13:00–13:30 is still today; 13:15..13:30 can be set
+        LocalDateTime now = dt(29, 13, 10);
+        LocalDateTime[] w = Alarms.nearest(dt(30, 13, 0), dt(30, 13, 30), now);
+        assertEquals(dt(29, 13, 0), w[0]);
+        int ok = 0;
+        for (LocalDateTime t : Alarms.times(w[0], w[1], 5)) if (Alarms.settable(t, now)) ok++;
+        assertEquals(4, ok);
+    }
+
+    @Test public void napAndMorningRecordsDoNotReplaceEachOther() {
+        Store.Series morning = series(300, 330, 5);
+        assertTrue(Store.overlaps(morning, 320 * 60000L, 400 * 60000L));
+        assertFalse("nap 13:00–13:30", Store.overlaps(morning, 780 * 60000L, 810 * 60000L));
+    }
+
     @Test public void targetDayIsTodayWhileTodaysWakeIsAhead() {
         assertEquals(LocalDate.of(2026, 11, 27), Alarms.targetDay(dt(27, 4, 0), dt(27, 6, 30)));
         assertEquals(LocalDate.of(2026, 11, 28), Alarms.targetDay(dt(27, 7, 0), dt(27, 6, 30)));

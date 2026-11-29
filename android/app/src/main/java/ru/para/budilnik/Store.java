@@ -115,11 +115,22 @@ final class Store {
         p.edit().putString("series", a.toString()).commit();
     }
 
-    /** Adds a series, replacing one already set for the same day. */
+    /** Does the series ring at some moment between {@code from} and {@code to} (epoch ms)? */
+    static boolean overlaps(Series s, long from, long to) {
+        return s.start <= to && s.end >= from;
+    }
+
+    /** A recorded series that overlaps [from, to], or null. */
+    synchronized Series overlapping(long from, long to) {
+        for (Series s : series()) if (overlaps(s, from, to)) return s;
+        return null;
+    }
+
+    /** Adds a series, replacing the record of one at overlapping times (a morning and a nap stay apart). */
     synchronized void putSeries(Series s) {
         List<Series> list = series();
         for (int i = list.size() - 1; i >= 0; i--) {
-            if (s.dateKey != null && !s.dateKey.isEmpty() && s.dateKey.equals(list.get(i).dateKey)) list.remove(i);
+            if (overlaps(list.get(i), s.start, s.end)) list.remove(i);
         }
         list.add(s);
         saveSeries(list);

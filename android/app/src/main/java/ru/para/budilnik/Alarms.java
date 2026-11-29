@@ -26,6 +26,17 @@ final class Alarms {
         return out;
     }
 
+    /**
+     * Moves the window [from, to] by whole days to its nearest occurrence that has not ended yet.
+     * E.g. at 10:30 a window "13:00–13:30" chosen on tomorrow's card becomes today 13:00–13:30
+     * (a nap), while at 21:00 a morning window 05:00–05:30 stays on tomorrow.
+     */
+    static LocalDateTime[] nearest(LocalDateTime from, LocalDateTime to, LocalDateTime now) {
+        while (!to.isAfter(now)) { from = from.plusDays(1); to = to.plusDays(1); }
+        while (to.minusDays(1).isAfter(now)) { from = from.minusDays(1); to = to.minusDays(1); }
+        return new LocalDateTime[]{from, to};
+    }
+
     /** Can the system clock ring at {@code t}, i.e. is it within the next 24 hours? */
     static boolean settable(LocalDateTime t, LocalDateTime now) {
         return t.isAfter(now) && !t.isAfter(now.plusHours(24));

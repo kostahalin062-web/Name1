@@ -59,12 +59,14 @@ public class Reminder extends BroadcastReceiver {
         Store store = new Store(c);
         if (!store.reminderOn()) return;
         LocalDate tomorrow = LocalDate.now().plusDays(1);
-        if (store.seriesFor(tomorrow.toString()) != null) return; // already set
         Schedule s = Schedule.loadLocal(c);
         Schedule.Lesson l = s.firstByDay.get(tomorrow);
         if (l == null) return; // no lessons — nothing to remind about
         LocalDateTime wake = Plan.wakeFor(s, store, tomorrow);
         LocalDateTime from = wake.minusMinutes(store.spanMin());
+        ZoneId z = ZoneId.systemDefault();
+        if (store.overlapping(from.atZone(z).toInstant().toEpochMilli(),
+                wake.atZone(z).toInstant().toEpochMilli()) != null) return; // morning alarms already set
         String title = "Завтра пара в " + Plan.hm(LocalDateTime.of(tomorrow, l.start)) + " — поставить будильники?";
         String text = Plan.hm(from) + "–" + Plan.hm(wake) + ", каждые " + store.intervalMin() + " мин · " + l.subject;
         show(c, tomorrow, title, text);
