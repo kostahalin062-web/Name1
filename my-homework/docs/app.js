@@ -116,16 +116,53 @@
   }
 
   // ---------- schedule loading ----------
-  function applyICS(text, source) {
-    const { calName, lessons } = window.parseICS(text);
-    if (!lessons.length) throw new Error('В файле нет пар');
+  // A complete, empty calendar is a successful response during breaks.
+  // Never treat a login page, an empty body or a broken event as a holiday.
+  function readCalendar(text) {
+    const raw = text.trim().replace(/\r\n?/g, '\n');
+    if (!raw) throw new Error('Пустой ответ. Файл ICS не получен.');
+    if (!/^BEGIN:VCALENDAR\n[\s\S]*END:VCALENDAR$/.test(raw) ||
+        !/^END:VCALENDAR$/m.test(raw) || /<html\b|<!doctype html/i.test(raw)) {
+      throw new Error('Ответ не является полным календарём ICS.');
+    }
+    const stack = [];
+    for (const line of raw.split('\n')) {
+      if (line.startsWith('BEGIN:')) stack.push(line.slice(6));
+      if (line.startsWith('END:') && stack.pop() !== line.slice(4)) {
+        throw new Error('Повреждённая структура ICS.');
+      }
+    }
+    if (stack.length || (raw.match(/^BEGIN:VCALENDAR$/gm) || []).length !== 1) {
+      throw new Error('Повреждённая структура ICS.');
+    }
+    const result = window.parseICS(raw);
+    const starts = (raw.match(/^BEGIN:VEVENT$/gm) || []).length;
+    const ends = (raw.match(/^END:VEVENT$/gm) || []).length;
+    if (starts !== ends || result.lessons.length !== starts ||
+        (starts === 0 && /^.*VEVENT.*$/mi.test(raw)) ||
+        result.lessons.some(l => ymd(fromYmd(l.date)) !== l.date || !l.subject.trim())) {
+      throw new Error('Не удалось разобрать занятия в ICS.');
+    }
+    return result;
+  }
+
+  function applyICS({ calName, lessons }, source) {
+    if (!lessons.length) {
+      // Retain the timestamp and source of the actual lessons still on screen.
+      if (!state.lessons.length && calName) {
+        state.calName = calName;
+        store.set('calName', calName);
+      }
+      state.lastCheckDay = todayYmd();
+      store.set('lastCheckDay', state.lastCheckDay);
+      return;
+    }
     const min = lessons[0].date;
     const max = lessons[lessons.length - 1].date;
     if (source === 'копия на GitHub' && max < todayYmd() && state.lessons.length) {
-      throw new Error('В резервной копии только прошлые занятия');
+      throw new Error('В резервной копии только прошлые занятия.');
     }
-    // Keep lessons outside the range of the new file (past weeks stay in history).
-    const kept = state.lessons.filter((l) => l.date < min || l.date > max);
+    const kept = state.lessons.filter(l => l.date < min || l.date > max);
     state.lessons = kept.concat(lessons).sort((a, b) => lkey(a).localeCompare(lkey(b)));
     if (calName) state.calName = calName;
     state.lastUpdate = { at: new Date().toISOString(), source };
@@ -133,66 +170,138 @@
     save();
   }
 
-  async function fetchText(url) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    let res;
-    try { res = await fetch(url, { cache: 'no-store', signal: controller.signal }); }
-    finally { clearTimeout(timer); }
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    if (!text.includes('BEGIN:VCALENDAR')) throw new Error('Это не файл расписания');
-    return text;
-  }
-
+  const emptyMessage = () => 'Расписание получено. Пар нет.' +
+    (state.lessons.length ? ' Сохранённые занятия оставлены.' : '');
+  const stamp = at => new Date(at).toLocaleString('ru-RU', {
+    day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit',
+  });
+  let report = store.get('scheduleReport', null);
   let refreshGeneration = 0;
   let refreshing = false;
-  async function refresh(manual) {
-    if (refreshing) return;
+
+  function diagnostics() {
+    const last = state.lastUpdate;
+    const synced = store.get('lastSiteSync', null);
+    const rows = (report?.attempts || []).map(a => {
+      const http = a.local ? 'На устройстве' : a.http ? 'HTTP ' + a.http : a.pending ? 'Запрос…' : 'Нет ответа';
+      const range = a.first ? ' · ' + fromYmd(a.first).toLocaleDateString('ru-RU') +
+        ' – ' + fromYmd(a.last).toLocaleDateString('ru-RU') : '';
+      const result = a.count == null ? '' : 'ICS получен · Пар: ' + a.count + range;
+      return `<article class="probe ${a.pending ? 'waiting' : a.error ? 'failed' : 'success'}">
+        <div><strong>${esc(a.name)}</strong><b>${http}</b></div>
+        <p>${esc(result || (a.pending ? 'Проверяем соединение…' : ''))}</p>
+        ${a.error ? '<p>' + esc(a.error) + '</p>' : ''}
+        ${a.count === 0 ? '<p>Занятий нет. Это корректный ответ.</p>' : ''}
+        ${a.last && a.last < todayYmd() ? '<p>Только прошедшие занятия.</p>' : ''}
+      </article>`;
+    }).join('');
+    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + '</p>' : '') +
+      (rows || '<p>Проверок пока не было.</p>') +
+      '<dl><dt>Успешная проверка сайта группы</dt><dd>' +
+      (synced ? stamp(synced.at) + ' · Пар: ' + synced.count : 'Ещё не было') +
+      '</dd><dt>Показано в расписании</dt><dd>' +
+      (state.lessons.length ? 'В памяти устройства · Пар: ' + state.lessons.length : 'Занятий нет') +
+      '</dd><dt>Последняя загрузка занятий</dt><dd>' +
+      (last ? esc(last.source) + ' · ' + stamp(last.at) : 'Ещё не было') + '</dd></dl>';
+    $('#diag-run').textContent = refreshing ? 'Запустить заново' : 'Проверить сейчас';
+  }
+
+  async function fetchText(url, attempt) {
+    const controller = new AbortController();
+    let timer, timedOut = false;
+    // Some native WebViews ignore AbortSignal. Also bound the wait for the body.
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error());
+        controller.abort();
+      }, 12000);
+    });
+    try {
+      const res = await Promise.race([fetch(url, { cache: 'no-store', signal: controller.signal }), timeout]);
+      attempt.http = res.status;
+      if (!res.ok) throw new Error('Сервер ответил с ошибкой. ICS не загружен.');
+      return await Promise.race([res.text(), timeout]);
+    } catch (err) {
+      if (timedOut) throw new Error('Время ожидания истекло (12 с).');
+      if (attempt.http) throw new Error('Не удалось получить ICS с сервера.');
+      throw new Error('Не удалось подключиться. Проверьте сеть и доступ к сайту.');
+    } finally { clearTimeout(timer); }
+  }
+
+  async function refresh(manual, restart = false) {
+    if (refreshing && !restart) return;
     refreshing = true;
     const generation = ++refreshGeneration;
     $('#btn-refresh').classList.add('spin');
     if (manual || !state.lessons.length) setStatus('Обновляю расписание…');
-    const sources = [];
-    if (state.settings.url) sources.push([state.settings.url, 'сайт АлтГУ']);
-    // The GitHub copy is the schedule of the default group only.
-    const ownGroup = !state.settings.url || state.settings.url === DEFAULT_URL;
-    if (ownGroup) sources.push([(NATIVE ? PAGES_ICS : LOCAL_ICS) + '?t=' + Date.now(), 'копия на GitHub']);
-    let ok = false;
-    for (const [url, name] of sources) {
-      try {
-        const text = await fetchText(url);
-        if (generation !== refreshGeneration) return;
-        applyICS(text, name); ok = true; break;
-      } catch { /* try next source */ }
+    const url = state.settings.url || DEFAULT_URL;
+    const ownGroup = url === DEFAULT_URL;
+    const university = /^https?:\/\/(?:[\w-]+\.)*asu\.ru(?:[/:?#]|$)/i.test(url);
+    const sources = [[url, university ? 'сайт АлтГУ' : 'ссылка группы']];
+    if (ownGroup) {
+      sources.push([(NATIVE ? PAGES_ICS : LOCAL_ICS) + '?t=' + Date.now(), 'копия на GitHub']);
+      if (NATIVE && !state.lessons.length) sources.push([LOCAL_ICS, 'встроенная копия', true]);
     }
-    if (generation !== refreshGeneration) return;
-    if (!ok && ownGroup && NATIVE && !state.lessons.length) {
+    report = { at: new Date().toISOString(), attempts: [] };
+    let accepted;
+    for (const [address, name, local = false] of sources) {
+      const attempt = { name, local, pending: true };
+      report.attempts.push(attempt);
+      diagnostics();
       try {
-        const local = await fetchText(LOCAL_ICS);
+        const text = await fetchText(address, attempt);
         if (generation !== refreshGeneration) return;
-        applyICS(local, 'встроенная копия');
-        state.lastCheckDay = null;
-        store.set('lastCheckDay', null);
-        render();
-      } catch { /* No bundled timetable. */ }
+        const calendar = readCalendar(text);
+        const entries = calendar.lessons;
+        attempt.count = entries.length;
+        attempt.first = entries[0]?.date;
+        attempt.last = entries[entries.length - 1]?.date;
+        applyICS(calendar, name);
+        accepted = attempt;
+        if (report.attempts.length === 1) store.set('lastSiteSync', { at: new Date().toISOString(), count: entries.length });
+        if (local) {
+          state.lastCheckDay = null;
+          store.set('lastCheckDay', null);
+        }
+        break;
+      } catch (err) {
+        if (generation !== refreshGeneration) return;
+        attempt.error = err.message;
+      } finally { attempt.pending = false; }
     }
-    if (generation !== refreshGeneration) return;
     refreshing = false;
+    store.set('scheduleReport', report);
+    diagnostics();
     $('#btn-refresh').classList.remove('spin');
-    if (ok) {
-      const expired = state.lessons.every(l => l.date < todayYmd());
-      setStatus(expired ? 'Новое расписание пока недоступно. Показаны прошлые занятия.' : '', expired);
+    if (accepted) {
+      const expired = accepted.last && accepted.last < todayYmd();
+      const backup = report.attempts.length > 1;
+      let message = expired ? 'В расписании только прошлые занятия.' : '';
+      if (!accepted.count) message = emptyMessage();
+      if (backup) message = 'Используется ' + accepted.name + '. ' + message;
+      setStatus(message, !!expired || backup);
       render();
-      if (manual && !expired) toast('Расписание обновлено');
+      if (manual && !message && !$('#dlg-diagnostics').open) toast('Расписание обновлено');
     } else {
-      setStatus(state.lessons.length
-        ? 'Нет связи — показано сохранённое расписание'
-        : !NATIVE && !ownGroup
-          ? 'Сайт АлтГУ не даёт браузеру скачать расписание. Установите APK или загрузите файл .ics в настройках.'
-          : 'Не удалось загрузить расписание. Загрузите файл .ics в настройках.', true);
+      setStatus(state.lessons.length ? 'Обновление не удалось. Показаны сохранённые занятия.'
+        : 'Не удалось загрузить расписание. Откройте диагностику в настройках.', true);
     }
   }
+
+  $('#btn-diagnostics').onclick = () => {
+    $('#diag-note').textContent = 'Проверка заново запрашивает расписание по сохранённой ссылке и обновляет занятия.';
+    diagnostics();
+    $('#dlg-diagnostics').showModal();
+  };
+  $('#diag-run').onclick = () => {
+    if (normalizeUrl($('#set-url').value) !== state.settings.url) {
+      $('#diag-note').textContent = 'Сначала сохраните новую ссылку в настройках.';
+      return;
+    }
+    refresh(true, true);
+  };
+
 
   // The schedule is checked once a day.
   function refreshIfNewDay() {
@@ -410,7 +519,7 @@
     if (!lessons.length) {
       const nearest = state.lessons.find(l => l.date > date && !l.cancelled) ||
         [...state.lessons].reverse().find(l => l.date < date && !l.cancelled);
-      html += `<div class="placeholder">${icon('calendar')}<h2>${state.lessons.length ? 'На этот день пар нет' : 'Нет расписания'}</h2>
+      html += `<div class="placeholder">${icon('calendar')}<h2>${state.lessons.length || report?.attempts?.some(a => a.count === 0) ? 'На этот день пар нет' : 'Нет расписания'}</h2>
         ${nearest ? `<button class="btn ghost" data-day="${nearest.date}">${nearest.date > date ? 'Ближайшие' : 'Последние'} пары · ${fromYmd(nearest.date).getDate()} ${MONTHS[fromYmd(nearest.date).getMonth()]}</button>`
         : '<button class="btn ghost" data-settings>Настроить расписание</button>'}</div>`;
     }
@@ -809,6 +918,7 @@
     state.settings.url = url;
     if (changed) {
       refreshGeneration++; refreshing = false;
+      report = null; store.set('scheduleReport', null); store.set('lastSiteSync', null);
       // another group: forget the old schedule (homework stays)
       state.lessons = [];
       state.calName = '';
@@ -842,13 +952,14 @@
     const f = e.target.files[0];
     if (!f) return;
     try {
-      applyICS(await f.text(), 'файл ' + f.name);
+      const calendar = readCalendar(await f.text());
+      applyICS(calendar, 'файл ' + f.name);
       refreshGeneration++; refreshing = false;
       $('#btn-refresh').classList.remove('spin');
       $('#dlg-settings').close();
-      setStatus('');
+      setStatus(calendar.lessons.length ? '' : emptyMessage());
       render();
-      toast('Расписание загружено');
+      if (calendar.lessons.length) toast('Расписание загружено');
     } catch (err) { alert('Не удалось прочитать файл: ' + err.message); }
     e.target.value = '';
   };
@@ -941,7 +1052,9 @@
   syncReminders();
   render();
 
-  if (!state.lessons.length) refresh(false); else refreshIfNewDay();
+  if (report?.attempts?.some(a => a.count === 0) && state.lastCheckDay === todayYmd() &&
+      (!state.lastUpdate || report.at >= state.lastUpdate.at)) setStatus(emptyMessage());
+  refreshIfNewDay();
   setTimeout(fireDueReminders, 1500);
   setInterval(() => { if (state.tab === "schedule" && !document.querySelector("dialog[open]")) updateDay(); fireDueReminders(); refreshIfNewDay(); }, 60 * 1000);
 })();

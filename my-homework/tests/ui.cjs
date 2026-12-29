@@ -311,6 +311,80 @@ async function tests() {
   assert.deepEqual(await get('homework'), before);
   check(await p.locator('#dlg-settings').isVisible(), 'invalid import retained data');
   await p.close();
+  const probe = await open(true, true, 360);
+  const empty = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//RU\r\nEND:VCALENDAR\r\n';
+  let response = { body: empty };
+  let fallbacks = 0;
+  await probe.route(/^https:\/\/www\.asu\.ru\//, (r) =>
+    r.fulfill({ ...response, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await probe.route(/^https:\/\/kostahalin062-web\.github\.io\//, (r) => {
+    fallbacks++;
+    return r.fulfill({ body: ics, headers: { 'access-control-allow-origin': '*' } });
+  });
+  const retained = () =>
+    probe.evaluate(() => [
+      localStorage['dz.lessons'],
+      localStorage['dz.homework'],
+      localStorage['dz.lastUpdate'],
+    ]);
+  const original = await retained();
+  const run = async () => {
+    await probe.click('#diag-run');
+    await probe.waitForFunction(() => document.querySelector('#diag-run').textContent === 'Проверить сейчас');
+    return probe.locator('.probe').first().innerText();
+  };
+  await probe.click('#btn-menu');
+  await probe.click('#btn-diagnostics');
+  const first = await run();
+  assert.deepEqual(await retained(), original);
+  check(
+    first.includes('HTTP 200') && first.includes('Пар: 0') && !fallbacks,
+    'empty calendar succeeds without fallback or data loss',
+  );
+  await probe.waitForTimeout(300);
+  if (process.env.DIAG_SCREEN) await probe.screenshot({ path: process.env.DIAG_SCREEN });
+  response = { body: '<html>login</html>' };
+  check(
+    (await run()).includes('не является') &&
+      fallbacks === 1 &&
+      (await probe.locator('.probe.success').count()) === 1,
+    'HTML and valid backup shown separately',
+  );
+  response = { status: 503, body: 'unavailable' };
+  check((await run()).includes('HTTP 503'), 'HTTP failure');
+  response = { body: '' };
+  check((await run()).includes('Пустой ответ'), 'blank response is not a holiday');
+  response = { body: empty.replace('END:VCALENDAR', 'BEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR') };
+  check((await run()).includes('разобрать'), 'broken event is not a holiday');
+  response = { body: ics };
+  check(
+    (await run()).includes('Пар: ' + count) && (await probe.locator('.probe').count()) === 1,
+    'direct site success and lesson count',
+  );
+  await probe.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (url, options) =>
+      String(url).includes('www.asu.ru') ? new Promise(() => {}) : real(url, options);
+    const later = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => later(fn, ms === 12000 ? 60 : ms, ...args);
+  });
+  check(
+    (await run()).includes('Время ожидания') && (await probe.locator('.probe.success').count()) === 1,
+    'timeout despite ignored abort, then fallback',
+  );
+  await probe.click('#dlg-diagnostics button.ghost');
+  const previous = await retained();
+  await probe.setInputFiles('#set-file', {
+    name: 'break.ics',
+    mimeType: 'text/calendar',
+    buffer: Buffer.from(empty),
+  });
+  await probe.waitForSelector('#dlg-settings', { state: 'hidden' });
+  assert.deepEqual(await retained(), previous);
+  check((await probe.innerText('#status')).includes('Пар нет'), 'empty local ICS keeps history');
+  await probe.close();
+
   const q = await open(true, false, 320);
   await q.waitForFunction((n) => JSON.parse(localStorage['dz.lessons'] || '[]').length === n, count);
   check(

@@ -1,4 +1,5 @@
 #requires -Version 7.0
+param([switch]$Standalone)
 $ErrorActionPreference='Stop'
 function Assert-Step { if ($LASTEXITCODE -ne 0) {throw "Build failed ($LASTEXITCODE)"} }
 $base=Split-Path (Split-Path $PSScriptRoot)
@@ -13,6 +14,12 @@ $work=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) (
 Push-Location $work.FullName
 try {
  Copy-Item "$PSScriptRoot/apk/*" . -Recurse -Exclude android,www,node_modules
+ $config=Get-Content capacitor.config.json -Raw | ConvertFrom-Json
+ if ($Standalone) {
+   $config.appId='ru.moedz.app.diagnostic'
+   $config.appName='Моё ДЗ Тест'
+   $config | ConvertTo-Json -Depth 10 | Set-Content capacitor.config.json -Encoding utf8
+ }
  Copy-Item "$PSScriptRoot/docs" www -Recurse -Exclude sw.js
  if (Test-Path "$base/npm/package/bin/npm-cli.js") {node "$base/npm/package/bin/npm-cli.js" ci --ignore-scripts --no-audit --no-fund}
  else {npm.cmd ci --ignore-scripts --no-audit --no-fund}
@@ -35,9 +42,10 @@ try {
  Assert-Step
  $info=(& "$bt/aapt.exe" dump badging $apk)[0]
  Assert-Step
- if (!$info.Contains("name='ru.moedz.app' versionCode='$code' versionName='$version'")) {throw "Unexpected package: $info"}
+ if (!$info.Contains("name='$($config.appId)' versionCode='$code' versionName='$version'")) {throw "Unexpected package: $info"}
  $out=New-Item -ItemType Directory -Force "$PSScriptRoot/out"
- Copy-Item $apk "$out/moe-dz-$version-test.apk" -Force
+ $suffix=if ($Standalone) {'diagnostic'} else {'test'}
+ Copy-Item $apk "$out/moe-dz-$version-$suffix.apk" -Force
  Write-Output $info
 } finally {
  Pop-Location

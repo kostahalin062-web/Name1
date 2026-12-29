@@ -982,3 +982,33 @@ fieldset {
     transition: none !important;
   }
 }
+.probe {
+  margin: 12px 0;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 16px;
+  font-size: 14px;
+}
+.probe div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.probe strong::first-letter { text-transform: uppercase; }
+.probe b {
+  background: var(--soft);
+  color: var(--primary);
+  padding: 4px 9px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+.probe.success b { background: var(--mint); color: var(--green); }
+.probe.failed b { color: var(--danger); background: var(--paper); }
+.probe p:not(:empty) { margin-top: 7px; }
+.probe p:empty { display: none; }
+#diag-result dt { color: var(--muted); font-size: 13px; margin-top: 12px; }
+#diag-result dd { margin: 3px 0; font-size: 14px; overflow-wrap: anywhere; }
+#diag-result dl { padding-inline: 3px; margin-bottom: 20px; }
+#btn-diagnostics svg { width: 18px; height: 18px; }

@@ -110,6 +110,15 @@
         <button id="edit-save" value="save" class="btn primary">Сохранить</button></div>
     </form>
   </dialog>
+  <dialog id="dlg-diagnostics" class="sheet" aria-labelledby="diag-title">
+    <form method="dialog">
+      <h3 id="diag-title">Диагностика расписания</h3>
+      <div id="diag-result" role="status"></div>
+      <p class="hint" id="diag-note"></p>
+      <button type="button" class="btn primary" id="diag-run">Проверить сейчас</button>
+      <button class="btn ghost">Закрыть</button>
+    </form>
+  </dialog>
   <dialog id="dlg-settings" class="sheet">
     <form method="dialog">
       <h3>Настройки</h3>
@@ -125,6 +134,7 @@
         <input id="set-url" type="text" inputmode="url">
       </label>
       <p class="hint">Можно указать страницу группы на asu.ru или прямую ссылку на файл ICS.</p>
+      <button type="button" class="btn ghost" id="btn-diagnostics"><span data-icon="refresh"></span>Диагностика расписания</button>
       <label class="field">
         <span>Во сколько напоминать накануне пары</span>
         <input id="set-remind-time" type="time" value="18:00">
