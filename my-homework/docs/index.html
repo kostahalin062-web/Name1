@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
-  <meta name="theme-color" content="#3b5bdb">
+  <meta name="theme-color" content="#ffffff">
   <title>Моё ДЗ</title>
+  <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('dz.theme')) || 'system'; } catch {}</script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -14,27 +15,30 @@
   <header class="top">
     <div class="top-row">
       <h1 id="title">Расписание</h1>
-      <button id="btn-refresh" class="icon-btn" aria-label="Обновить расписание" title="Обновить расписание">⟳</button>
-      <button id="btn-menu" class="icon-btn" aria-label="Настройки" title="Настройки">⋮</button>
+      <button id="btn-refresh" class="icon-btn" aria-label="Обновить расписание" data-icon="refresh"></button>
+      <button id="btn-menu" class="icon-btn" aria-label="Настройки" data-icon="settings"></button>
     </div>
-    <div id="week-nav" class="week-nav">
-      <button id="prev-week" class="icon-btn" aria-label="Предыдущая неделя">‹</button>
-      <button id="this-week" class="week-label"></button>
-      <button id="next-week" class="icon-btn" aria-label="Следующая неделя">›</button>
+    <div id="week-nav">
+      <div class="week-nav">
+        <label class="month"><span id="month"></span><span data-icon="down"></span>
+          <input type="date" id="jump" aria-label="Перейти к дате">
+        </label>
+        <button id="this-week">Сегодня</button>
+        <button id="prev-week" class="icon-btn" aria-label="Предыдущая неделя" data-icon="left"></button>
+        <button id="next-week" class="icon-btn" aria-label="Следующая неделя" data-icon="right"></button>
+      </div>
+      <div id="days" aria-label="Дни недели"></div>
     </div>
-    <div id="status" class="status"></div>
+    <div id="status" role="status"></div>
   </header>
-
   <main>
     <section id="view-schedule"></section>
     <section id="view-homework" hidden></section>
   </main>
-
-  <button id="fab-add" class="fab" aria-label="Записать ДЗ за сегодня">＋</button>
-
-  <nav class="tabs">
-    <button data-tab="schedule" class="tab active"><span>📅</span>Расписание</button>
-    <button data-tab="homework" class="tab"><span>📝</span>ДЗ <b id="hw-badge" hidden></b></button>
+  <nav class="tabs" aria-label="Навигация">
+    <button data-tab="schedule" class="tab active"><span data-icon="calendar"></span>Расписание</button>
+    <button id="fab-add" class="fab" aria-label="Добавить задание" data-icon="plus"></button>
+    <button data-tab="homework" class="tab"><span data-icon="tasks"></span>Моё ДЗ<b id="hw-badge" hidden></b></button>
   </nav>
 
   <!-- Lesson / homework editor -->
@@ -48,9 +52,9 @@
         <textarea id="hw-text" rows="3" placeholder="Например: решить задачи 1–5, стр. 42"></textarea>
       </label>
       <p id="due-preview" class="due-preview"></p>
-      <button type="button" id="btn-when" class="mini-btn">⏰ Свой срок или время</button>
+      <button type="button" id="btn-when" class="mini-btn"><span data-icon="clock"></span> Изменить срок и время</button>
       <label class="switch-row">
-        <span>🔔 <span id="remind-title">Напомнить накануне</span><small id="remind-preview"></small></span>
+        <span><span id="remind-title">Напомнить накануне</span><small id="remind-preview"></small></span>
         <input type="checkbox" id="hw-remind" checked>
         <i class="switch" aria-hidden="true"></i>
       </label>
@@ -76,7 +80,7 @@
         <input id="when-remind" type="datetime-local">
         <small id="when-remind-hint" class="hint"></small>
       </label>
-      <button type="button" id="btn-when-quick" class="mini-btn">Заполнить: накануне срока</button>
+      <button type="button" id="btn-when-quick" class="mini-btn">За день до сдачи</button>
       <div class="actions">
         <button id="btn-when-reset" class="btn ghost">Как обычно</button>
         <button value="cancel" class="btn ghost">Отмена</button>
@@ -90,19 +94,37 @@
     <form method="dialog">
       <h3 id="pick-title">Какая пара была сегодня?</h3>
       <div id="pick-list"></div>
+      <label class="field"><span>Другой предмет</span>
+        <input id="manual-subject" type="text" placeholder="Название предмета" maxlength="160">
+      </label>
+      <button type="button" class="btn primary" id="manual-add">Продолжить</button>
       <div class="actions"><button value="cancel" class="btn ghost">Закрыть</button></div>
     </form>
   </dialog>
 
-  <!-- Settings -->
+  <dialog id="dlg-edit" class="sheet">
+    <form method="dialog">
+      <h3>Изменить задание</h3>
+      <label class="field"><span id="edit-subject"></span><textarea id="edit-text" rows="5"></textarea></label>
+      <div class="actions"><button value="cancel" class="btn ghost">Отмена</button>
+        <button id="edit-save" value="save" class="btn primary">Сохранить</button></div>
+    </form>
+  </dialog>
   <dialog id="dlg-settings" class="sheet">
     <form method="dialog">
       <h3>Настройки</h3>
+      <fieldset><legend>Тема приложения</legend>
+        <div class="themes">
+          <label><input type="radio" name="theme" value="system"><span data-icon="auto"></span>Системная</label>
+          <label><input type="radio" name="theme" value="light"><span data-icon="sun"></span>Светлая</label>
+          <label><input type="radio" name="theme" value="dark"><span data-icon="moon"></span>Тёмная</label>
+        </div>
+      </fieldset>
       <label class="field">
         <span>Ссылка на расписание группы</span>
-        <input id="set-url" type="url" inputmode="url">
+        <input id="set-url" type="text" inputmode="url">
       </label>
-      <p class="hint">Вставьте адрес страницы группы на asu.ru (например, https://www.asu.ru/timetable/students/15/2129441855/) — ссылку на экспорт приложение сделает само. Подойдёт и ссылка на экспорт .ics.</p>
+      <p class="hint">Можно указать страницу группы на asu.ru или прямую ссылку на файл ICS.</p>
       <label class="field">
         <span>Во сколько напоминать накануне пары</span>
         <input id="set-remind-time" type="time" value="18:00">
@@ -114,14 +136,14 @@
       </label>
       <button type="button" id="btn-test-notify" class="btn ghost">Проверить уведомление</button>
       <label class="btn ghost file-btn">
-        Загрузить файл .ics вручную
+        Загрузить расписание из ICS
         <input id="set-file" type="file" accept=".ics,text/calendar" hidden>
       </label>
       <label class="btn ghost file-btn">
         Восстановить ДЗ из резервной копии
         <input id="set-restore" type="file" accept=".json,application/json" hidden>
       </label>
-      <button type="button" id="btn-backup" class="btn ghost">Сохранить резервную копию ДЗ</button>
+      <button type="button" id="btn-backup" class="btn ghost">Сохранить резервную копию ДЗ</button><p class="version">Моё ДЗ · 2.0.0</p>
       <div class="actions">
         <button value="cancel" class="btn ghost">Отмена</button>
         <button id="btn-save-settings" value="save" class="btn primary">Сохранить</button>
@@ -131,6 +153,7 @@
 
   <script src="ics.js"></script>
   <script src="reminders-db.js"></script>
+  <script src="icons.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
