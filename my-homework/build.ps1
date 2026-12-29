@@ -17,7 +17,6 @@ try {
  $config=Get-Content capacitor.config.json -Raw | ConvertFrom-Json
  if ($Standalone) {
    $config.appId='ru.moedz.app.diagnostic'
-   $config.appName='Моё ДЗ Тест'
    $config | ConvertTo-Json -Depth 10 | Set-Content capacitor.config.json -Encoding utf8
  }
  Copy-Item "$PSScriptRoot/docs" www -Recurse -Exclude sw.js
@@ -32,7 +31,7 @@ try {
  Set-Content $manifest $m -NoNewline
  $file='android/app/build.gradle'
  $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
- $code=20000
+ $code=20003
  $g=(Get-Content $file -Raw) -replace 'versionCode 1\b',"versionCode $code" -replace 'versionName "1\.0"',('versionName "'+$version+'"')
  Set-Content $file $g -NoNewline
  & $gradle -p android --max-workers=3 :app:assembleDebug
@@ -44,8 +43,8 @@ try {
  Assert-Step
  if (!$info.Contains("name='$($config.appId)' versionCode='$code' versionName='$version'")) {throw "Unexpected package: $info"}
  $out=New-Item -ItemType Directory -Force "$PSScriptRoot/out"
- $suffix=if ($Standalone) {'diagnostic'} else {'test'}
- Copy-Item $apk "$out/moe-dz-$version-$suffix.apk" -Force
+ $filename=if ($Standalone) {"Моё ДЗ $version.apk"} else {"moe-dz-$version-test.apk"}
+ Copy-Item $apk "$out/$filename" -Force
  Write-Output $info
 } finally {
  Pop-Location

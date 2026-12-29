@@ -183,19 +183,22 @@
     const last = state.lastUpdate;
     const synced = store.get('lastSiteSync', null);
     const rows = (report?.attempts || []).map(a => {
-      const http = a.local ? 'На устройстве' : a.http ? 'HTTP ' + a.http : a.pending ? 'Запрос…' : 'Нет ответа';
+      const http = a.local ? 'На устройстве' : Number(a.http) ? 'HTTP ' + Number(a.http) : a.pending ? 'Запрос…' : 'Нет ответа';
       const range = a.first ? ' · ' + fromYmd(a.first).toLocaleDateString('ru-RU') +
         ' – ' + fromYmd(a.last).toLocaleDateString('ru-RU') : '';
+      const details = [a.transport, a.ms != null ? a.ms + ' мс' : '',
+        a.bytes != null ? a.bytes + ' Б' : ''].filter(Boolean).join(' · ');
       const result = a.count == null ? '' : 'ICS получен · Пар: ' + a.count + range;
       return `<article class="probe ${a.pending ? 'waiting' : a.error ? 'failed' : 'success'}">
         <div><strong>${esc(a.name)}</strong><b>${http}</b></div>
+        ${details ? '<p class="hint">' + esc(details) + '</p>' : ''}
         <p>${esc(result || (a.pending ? 'Проверяем соединение…' : ''))}</p>
-        ${a.error ? '<p>' + esc(a.error) + '</p>' : ''}
+        ${a.error ? '<p>' + esc(a.code && a.code !== 'HTTP' ? a.code + ' · ' : '') + esc(a.error) + '</p>' : ''}
         ${a.count === 0 ? '<p>Занятий нет. Это корректный ответ.</p>' : ''}
         ${a.last && a.last < todayYmd() ? '<p>Только прошедшие занятия.</p>' : ''}
       </article>`;
     }).join('');
-    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + '</p>' : '') +
+    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.3' ? '' : ' · до обновления') + '</p>' : '') +
       (rows || '<p>Проверок пока не было.</p>') +
       '<dl><dt>Успешная проверка сайта группы</dt><dd>' +
       (synced ? stamp(synced.at) + ' · Пар: ' + synced.count : 'Ещё не было') +
@@ -206,28 +209,98 @@
     $('#diag-run').textContent = refreshing ? 'Запустить заново' : 'Проверить сейчас';
   }
 
-  async function fetchText(url, attempt) {
+  // Do not save raw exceptions: Android may include URLs, query strings and IP addresses.
+  function networkFailure(err, timedOut) {
+    const info = [err?.code, err?.name, err?.message, typeof err === 'string' ? err : ''].join(' ');
+    if (timedOut) return ['TIMEOUT', 'Время ожидания истекло.'];
+    if (/UnknownHostException|EAI_(NONAME|AGAIN|NODATA)|unable to resolve host|ERR_NAME_NOT_RESOLVED/i.test(info))
+      return ['DNS', 'Не удалось определить адрес сервера.'];
+    if (/CertPath|CertificateException|SSLPeerUnverified|certificate|trust anchor/i.test(info))
+      return ['TLS_CERT', 'Не удалось проверить сертификат. Проверьте дату и время устройства.'];
+    if (/SSL|TLS|handshake/i.test(info))
+      return ['TLS', 'Не удалось установить защищённое соединение.'];
+    if (/SocketTimeout|ETIMEDOUT|timed? out|timeout/i.test(info))
+      return ['TIMEOUT', /read timed out|read timeout/i.test(info) ? 'Истекло время чтения ответа.' : 'Истекло время ожидания соединения или ответа.'];
+    if (/ENETUNREACH|EHOSTUNREACH|NoRouteToHost|network is unreachable/i.test(info))
+      return ['NO_ROUTE', 'Сеть или маршрут до сервера недоступны.'];
+    if (/ECONNREFUSED|connection refused/i.test(info))
+      return ['REFUSED', 'Сервер отклонил соединение.'];
+    if (/ECONNRESET|connection reset|unexpected end of stream|EOFException/i.test(info))
+      return ['RESET', 'Соединение прервано при обмене данными.'];
+    if (/cleartext|not permitted|SecurityException/i.test(info))
+      return ['POLICY', 'Android запретил соединение. Проверьте, что ссылка использует HTTPS.'];
+    if (/redirect|ProtocolException/i.test(info))
+      return ['PROTOCOL', 'Ошибка протокола или перенаправления.'];
+    if (/ConnectException|failed to connect/i.test(info))
+      return ['CONNECT', 'Не удалось установить соединение с сервером.'];
+    if (/MalformedURL|URISyntaxException/i.test(info)) return ['URL', 'Проверьте ссылку группы.'];
+    if (navigator.onLine === false) return ['OFFLINE', 'Устройство сообщает об отсутствии сети.'];
+    return ['NETWORK', 'Сетевой запрос не выполнен. Причина не передана.'];
+  }
+
+  function httpFailure(status) {
+    if (status === 401 || status === 403) return 'Сайт ограничил доступ к файлу.';
+    if (status === 404) return 'Файл не найден. Проверьте ссылку группы.';
+    if (status === 429) return 'Слишком много запросов. Повторите позже.';
+    if (status >= 500) return 'Ошибка сервера. Повторите позже.';
+    return 'Сервер не вернул расписание.';
+  }
+
+  async function fetchText(url, attempt, direct) {
+    const started = performance.now();
     const controller = new AbortController();
+    const limit = direct ? 20000 : 12000;
     let timer, timedOut = false;
-    // Some native WebViews ignore AbortSignal. Also bound the wait for the body.
+    attempt.transport = attempt.local ? 'Файл APK' : direct ? 'Android HTTP' : NATIVE ? 'WebView' : 'Браузер';
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => {
         timedOut = true;
         reject(new Error());
         controller.abort();
-      }, 12000);
+      }, limit);
     });
     try {
-      const res = await Promise.race([fetch(url, { cache: 'no-store', signal: controller.signal }), timeout]);
-      attempt.http = res.status;
-      if (!res.ok) throw new Error('Сервер ответил с ошибкой. ICS не загружен.');
-      return await Promise.race([res.text(), timeout]);
+      // Capacitor's patched fetch routes GET through the WebView proxy. The
+      // native plugin preserves Android error codes and the ICS response text.
+      const request = direct ? Plugins.CapacitorHttp.get({
+        url,
+        responseType: 'text',
+        connectTimeout: 8000,
+        readTimeout: 10000,
+        disableRedirects: false,
+        headers: {
+          'Accept': 'text/calendar, application/octet-stream;q=0.9, */*;q=0.5',
+          'User-Agent': navigator.userAgent,
+          'Cache-Control': 'no-cache',
+        },
+      }) : fetch(url, { cache: 'no-store', signal: controller.signal });
+      const res = await Promise.race([request, timeout]);
+      attempt.http = Number(res.status) || 0;
+      if (!attempt.http) throw new Error();
+      if (attempt.http < 200 || attempt.http >= 300) {
+        attempt.code = 'HTTP';
+        throw new Error(httpFailure(attempt.http));
+      }
+      const body = direct ? res.data : await Promise.race([res.text(), timeout]);
+      const text = body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      attempt.bytes = new TextEncoder().encode(text).length;
+      if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(text)) {
+        attempt.code = 'HTML';
+        throw new Error('Ответ не является календарём ICS. Сайт вернул страницу HTML.');
+      }
+      return text;
     } catch (err) {
-      if (timedOut) throw new Error('Время ожидания истекло (12 с).');
-      if (attempt.http) throw new Error('Не удалось получить ICS с сервера.');
-      throw new Error('Не удалось подключиться. Проверьте сеть и доступ к сайту.');
-    } finally { clearTimeout(timer); }
+      if (attempt.code) throw err;
+      const [code, reason] = networkFailure(err, timedOut);
+      attempt.code = code;
+      attempt.retry = direct && ['TIMEOUT', 'CONNECT', 'NETWORK', 'RESET', 'DNS'].includes(code);
+      throw new Error(reason);
+    } finally {
+      clearTimeout(timer);
+      attempt.ms = Math.round(performance.now() - started);
+    }
   }
+
 
   async function refresh(manual, restart = false) {
     if (refreshing && !restart) return;
@@ -243,14 +316,17 @@
       sources.push([(NATIVE ? PAGES_ICS : LOCAL_ICS) + '?t=' + Date.now(), 'копия на GitHub']);
       if (NATIVE && !state.lessons.length) sources.push([LOCAL_ICS, 'встроенная копия', true]);
     }
-    report = { at: new Date().toISOString(), attempts: [] };
+    report = { at: new Date().toISOString(), attempts: [], version: '2.0.3' };
     let accepted;
-    for (const [address, name, local = false] of sources) {
+    while (sources.length) {
+      const [address, name, local = false, retry = false] = sources.shift();
+      const direct = !retry && !local && /^https:\/\//i.test(address) && typeof Plugins.CapacitorHttp?.get === 'function';
       const attempt = { name, local, pending: true };
       report.attempts.push(attempt);
+      const request = fetchText(address, attempt, direct);
       diagnostics();
       try {
-        const text = await fetchText(address, attempt);
+        const text = await request;
         if (generation !== refreshGeneration) return;
         const calendar = readCalendar(text);
         const entries = calendar.lessons;
@@ -259,7 +335,7 @@
         attempt.last = entries[entries.length - 1]?.date;
         applyICS(calendar, name);
         accepted = attempt;
-        if (report.attempts.length === 1) store.set('lastSiteSync', { at: new Date().toISOString(), count: entries.length });
+        if (address === url) store.set('lastSiteSync', { at: new Date().toISOString(), count: entries.length });
         if (local) {
           state.lastCheckDay = null;
           store.set('lastCheckDay', null);
@@ -268,6 +344,7 @@
       } catch (err) {
         if (generation !== refreshGeneration) return;
         attempt.error = err.message;
+        if (attempt.retry) sources.unshift([address, name, local, true]);
       } finally { attempt.pending = false; }
     }
     refreshing = false;
@@ -276,7 +353,7 @@
     $('#btn-refresh').classList.remove('spin');
     if (accepted) {
       const expired = accepted.last && accepted.last < todayYmd();
-      const backup = report.attempts.length > 1;
+      const backup = accepted.name !== report.attempts[0].name;
       let message = expired ? 'В расписании только прошлые занятия.' : '';
       if (!accepted.count) message = emptyMessage();
       if (backup) message = 'Используется ' + accepted.name + '. ' + message;

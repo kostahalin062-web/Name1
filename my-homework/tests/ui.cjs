@@ -362,6 +362,64 @@ async function tests() {
     (await run()).includes('Пар: ' + count) && (await probe.locator('.probe').count()) === 1,
     'direct site success and lesson count',
   );
+  // Match Capacitor's Android get() API, including its exception codes.
+  await probe.evaluate(
+    ({ empty, ics }) => {
+      window.nativeCalls = [];
+      window.Capacitor.Plugins.CapacitorHttp = {
+        async get(options) {
+          window.nativeCalls.push(options);
+          if (!options.url.includes('www.asu.ru')) return { status: 200, data: ics };
+          if (window.failure === 'http') return { status: 403, data: 'denied' };
+          if (window.failure) throw { code: window.failure, message: 'private-value' };
+          return { status: 200, data: empty };
+        },
+      };
+    },
+    { empty, ics },
+  );
+  const direct = await run();
+  const options = await probe.evaluate(() => window.nativeCalls[0]);
+  check(
+    direct.includes('Android HTTP') &&
+      direct.includes('Пар: 0') &&
+      direct.includes('мс') &&
+      options.responseType === 'text' &&
+      options.url.endsWith('/?file=2129441855.ics') &&
+      options.headers.Accept.includes('text/calendar') &&
+      options.connectTimeout > 0 &&
+      options.readTimeout > 0,
+    'native Android GET keeps ICS query and accepts holiday calendar',
+  );
+  if (process.env.DIAG_SCREEN) await probe.screenshot({ path: process.env.DIAG_SCREEN });
+  for (const [failure, code, retry] of [
+    ['UnknownHostException', 'DNS', true],
+    ['SocketTimeoutException', 'TIMEOUT', true],
+    ['SSLHandshakeException', 'TLS', false],
+    ['SSLPeerUnverifiedException', 'TLS_CERT', false],
+    ['ConnectException', 'CONNECT', true],
+    ['NoRouteToHostException', 'NO_ROUTE', false],
+    ['http', 'HTTP 403', false],
+  ]) {
+    await probe.evaluate((failure) => {
+      window.failure = failure;
+    }, failure);
+    const message = await run();
+    const attempts = await probe.evaluate(() => JSON.parse(localStorage['dz.scheduleReport']).attempts);
+    check(
+      message.includes(code) &&
+        attempts.length === 2 &&
+        !JSON.stringify(attempts).includes('private-value') &&
+        (retry
+          ? attempts[1].transport === 'WebView' && attempts[1].name === 'сайт АлтГУ'
+          : attempts[1].name === 'копия на GitHub'),
+      'native error and retry policy: ' + code,
+    );
+  }
+  await probe.evaluate(() => {
+    delete window.Capacitor.Plugins.CapacitorHttp;
+  });
+
   await probe.evaluate(() => {
     const real = window.fetch;
     window.fetch = (url, options) =>

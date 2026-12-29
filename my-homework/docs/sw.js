@@ -1,7 +1,7 @@
 // Offline support + reminders.
 importScripts('reminders-db.js');
 
-const CACHE = 'dz-v5';
+const CACHE = 'dz-v6';
 const SHELL = ['./', 'index.html', 'style.css', 'ics.js', 'reminders-db.js', 'icons.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
