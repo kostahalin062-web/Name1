@@ -1,7 +1,7 @@
 {
   "name": "moe-dz-android",
   "private": true,
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "Android-обёртка (APK) для приложения «Моё ДЗ» из папки docs",
   "scripts": {
     "prepare-web": "rm -rf www && cp -r ../docs www && rm -f www/sw.js"

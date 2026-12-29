@@ -95,6 +95,14 @@ async function open(native = true, seed = true, width = 412) {
         window.Capacitor = {
           isNativePlatform: () => true,
           Plugins: {
+            ScheduleFiles: {
+              addListener: (key, fn) => {
+                if (key === 'calendar') window.receiveICS = fn;
+              },
+              download: async (opts) => {
+                window.browserDownload = opts.url;
+              },
+            },
             LocalNotifications: {
               checkPermissions: async () => ({ display: 'granted' }),
               addListener: (_, cb) => (window.notify = cb),
@@ -315,12 +323,13 @@ async function tests() {
   const empty = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//RU\r\nEND:VCALENDAR\r\n';
   let response = { body: empty };
   let fallbacks = 0;
+  let reserve = ics;
   await probe.route(/^https:\/\/www\.asu\.ru\//, (r) =>
     r.fulfill({ ...response, headers: { 'access-control-allow-origin': '*' } }),
   );
   await probe.route(/^https:\/\/kostahalin062-web\.github\.io\//, (r) => {
     fallbacks++;
-    return r.fulfill({ body: ics, headers: { 'access-control-allow-origin': '*' } });
+    return r.fulfill({ body: reserve, headers: { 'access-control-allow-origin': '*' } });
   });
   const retained = () =>
     probe.evaluate(() => [
@@ -351,6 +360,14 @@ async function tests() {
       (await probe.locator('.probe.success').count()) === 1,
     'HTML and valid backup shown separately',
   );
+  reserve = empty.replace('VERSION:2.0', 'VERSION:2.0\r\nX-DZ-CHECKED:2026-10-10');
+  await run();
+  check(
+    (await probe.locator('.probe.failed').count()) === 2 &&
+      (await probe.innerText('#diag-result')).includes('устарела'),
+    'stale empty backup rejected',
+  );
+  reserve = ics;
   response = { status: 503, body: 'unavailable' };
   check((await run()).includes('HTTP 503'), 'HTTP failure');
   response = { body: '' };
@@ -441,6 +458,27 @@ async function tests() {
   await probe.waitForSelector('#dlg-settings', { state: 'hidden' });
   assert.deepEqual(await retained(), previous);
   check((await probe.innerText('#status')).includes('Пар нет'), 'empty local ICS keeps history');
+  await probe.click('#btn-menu');
+  await probe.click('#download-ics');
+  check(
+    await probe.evaluate(() => window.browserDownload.endsWith('/?file=2129441855.ics')),
+    'Android external browser receives export URL',
+  );
+  await probe.evaluate((text) => window.receiveICS({ text }), empty);
+  assert.deepEqual(await retained(), previous);
+  check(
+    await probe.evaluate(() => JSON.parse(localStorage['dz.fileImport']).count === 0),
+    'empty Android intent preserves data',
+  );
+  await probe.evaluate((text) => window.receiveICS({ text }), ics);
+  check(
+    await probe.evaluate(() => JSON.parse(localStorage['dz.lastUpdate']).source === 'файл ICS'),
+    'confirmed ICS opened in Android',
+  );
+  const valid = await retained();
+  await probe.evaluate(() => window.receiveICS({ text: '<html>invalid</html>' }));
+  assert.deepEqual(await retained(), valid);
+  check(true, 'invalid incoming calendar leaves data intact');
   await probe.close();
 
   const q = await open(true, false, 320);

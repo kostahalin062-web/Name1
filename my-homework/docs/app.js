@@ -159,9 +159,6 @@
     }
     const min = lessons[0].date;
     const max = lessons[lessons.length - 1].date;
-    if (source === 'копия на GitHub' && max < todayYmd() && state.lessons.length) {
-      throw new Error('В резервной копии только прошлые занятия.');
-    }
     const kept = state.lessons.filter(l => l.date < min || l.date > max);
     state.lessons = kept.concat(lessons).sort((a, b) => lkey(a).localeCompare(lkey(b)));
     if (calName) state.calName = calName;
@@ -182,12 +179,15 @@
   function diagnostics() {
     const last = state.lastUpdate;
     const synced = store.get('lastSiteSync', null);
+    const imported = store.get('fileImport', null);
     const rows = (report?.attempts || []).map(a => {
       const http = a.local ? 'На устройстве' : Number(a.http) ? 'HTTP ' + Number(a.http) : a.pending ? 'Запрос…' : 'Нет ответа';
       const range = a.first ? ' · ' + fromYmd(a.first).toLocaleDateString('ru-RU') +
         ' – ' + fromYmd(a.last).toLocaleDateString('ru-RU') : '';
       const details = [a.transport, a.ms != null ? a.ms + ' мс' : '',
         a.bytes != null ? a.bytes + ' Б' : ''].filter(Boolean).join(' · ');
+      const freshness = a.checked ? 'Копия проверена ' + fromYmd(a.checked).toLocaleDateString('ru-RU') +
+        (a.checked < ymd(addDays(new Date(), -1)) ? ' · устарела' : '') : '';
       const result = a.count == null ? '' : 'ICS получен · Пар: ' + a.count + range;
       return `<article class="probe ${a.pending ? 'waiting' : a.error ? 'failed' : 'success'}">
         <div><strong>${esc(a.name)}</strong><b>${http}</b></div>
@@ -195,13 +195,15 @@
         <p>${esc(result || (a.pending ? 'Проверяем соединение…' : ''))}</p>
         ${a.error ? '<p>' + esc(a.code && a.code !== 'HTTP' ? a.code + ' · ' : '') + esc(a.error) + '</p>' : ''}
         ${a.count === 0 ? '<p>Занятий нет. Это корректный ответ.</p>' : ''}
-        ${a.last && a.last < todayYmd() ? '<p>Только прошедшие занятия.</p>' : ''}
+        ${freshness ? '<p>' + esc(freshness) + '</p>' : ''}
+        ${!a.error && a.last && a.last < todayYmd() ? '<p>Только прошедшие занятия.</p>' : ''}
       </article>`;
     }).join('');
-    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.3' ? '' : ' · до обновления') + '</p>' : '') +
+    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.4' ? '' : ' · до обновления') + '</p>' : '') +
       (rows || '<p>Проверок пока не было.</p>') +
       '<dl><dt>Успешная проверка сайта группы</dt><dd>' +
       (synced ? stamp(synced.at) + ' · Пар: ' + synced.count : 'Ещё не было') +
+      (imported ? '</dd><dt>Последний импорт ICS</dt><dd>' + stamp(imported.at) + ' · Пар: ' + imported.count : '') +
       '</dd><dt>Показано в расписании</dt><dd>' +
       (state.lessons.length ? 'В памяти устройства · Пар: ' + state.lessons.length : 'Занятий нет') +
       '</dd><dt>Последняя загрузка занятий</dt><dd>' +
@@ -316,7 +318,7 @@
       sources.push([(NATIVE ? PAGES_ICS : LOCAL_ICS) + '?t=' + Date.now(), 'копия на GitHub']);
       if (NATIVE && !state.lessons.length) sources.push([LOCAL_ICS, 'встроенная копия', true]);
     }
-    report = { at: new Date().toISOString(), attempts: [], version: '2.0.3' };
+    report = { at: new Date().toISOString(), attempts: [], version: '2.0.4' };
     let accepted;
     while (sources.length) {
       const [address, name, local = false, retry = false] = sources.shift();
@@ -333,6 +335,15 @@
         attempt.count = entries.length;
         attempt.first = entries[0]?.date;
         attempt.last = entries[entries.length - 1]?.date;
+        if (name === 'копия на GitHub') {
+          attempt.checked = /^X-DZ-CHECKED:(\d{4}-\d{2}-\d{2})\r?$/m.exec(text)?.[1];
+          if (attempt.checked && attempt.checked < ymd(addDays(new Date(), -1))) {
+            throw new Error('С момента проверки копии прошло больше суток. Скачайте ICS через браузер.');
+          }
+          if (entries.length && attempt.last < todayYmd()) {
+            throw new Error('В копии только прошлые занятия. Скачайте ICS через браузер.');
+          }
+        }
         applyICS(calendar, name);
         accepted = attempt;
         if (address === url) store.set('lastSiteSync', { at: new Date().toISOString(), count: entries.length });
@@ -995,7 +1006,7 @@
     state.settings.url = url;
     if (changed) {
       refreshGeneration++; refreshing = false;
-      report = null; store.set('scheduleReport', null); store.set('lastSiteSync', null);
+      report = null; store.set('fileImport', null); store.set('scheduleReport', null); store.set('lastSiteSync', null);
       // another group: forget the old schedule (homework stays)
       state.lessons = [];
       state.calName = '';
@@ -1025,21 +1036,63 @@
       icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './#homework' },
     });
   };
-  $('#set-file').onchange = async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
+  function importCalendar(text, incoming) {
+    const calendar = readCalendar(text);
+    const count = calendar.lessons.length;
+    if (incoming && count) {
+      const first = prettyDate(calendar.lessons[0].date);
+      const last = prettyDate(calendar.lessons[count - 1].date);
+      if (!confirm('Открыть расписание из файла ICS?\nПар: ' + count + ' · ' + first +
+          ' — ' + last + '\nЗанятия за этот период будут заменены. ДЗ сохранятся.')) return;
+    }
+    applyICS(calendar, 'файл ICS');
+    refreshGeneration++;
+    refreshing = false;
+    $('#btn-refresh').classList.remove('spin');
+    if ($('#dlg-diagnostics').open) $('#dlg-diagnostics').close();
+    if ($('#dlg-settings').open) $('#dlg-settings').close();
+    report = store.get('scheduleReport', null);
+    store.set('fileImport', {at: new Date().toISOString(), count});
+    setStatus(count ? '' : emptyMessage());
+    render();
+    toast(count ? 'Загружено из ICS · Пар: ' + count : 'Файл ICS прочитан. Пар нет.');
+  }
+
+  $('#set-file').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
     try {
-      const calendar = readCalendar(await f.text());
-      applyICS(calendar, 'файл ' + f.name);
-      refreshGeneration++; refreshing = false;
-      $('#btn-refresh').classList.remove('spin');
-      $('#dlg-settings').close();
-      setStatus(calendar.lessons.length ? '' : emptyMessage());
-      render();
-      if (calendar.lessons.length) toast('Расписание загружено');
+      if (file.size > 4194304) throw new Error('Файл больше 4 МБ');
+      importCalendar(await file.text(), false);
     } catch (err) { alert('Не удалось прочитать файл: ' + err.message); }
     e.target.value = '';
   };
+
+  if (Plugins.ScheduleFiles) {
+    Plugins.ScheduleFiles.addListener('calendar', event => {
+      if (event.error) {
+        alert('Нет доступа к файлу или он больше 4 МБ. Выберите ICS в настройках.');
+        return;
+      }
+      try { importCalendar(event.text, true); }
+      catch (err) { alert('Не удалось прочитать файл: ' + err.message); }
+    });
+  }
+
+  async function downloadInBrowser() {
+    try {
+      const url = new URL(normalizeUrl($('#set-url').value));
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+      if (NATIVE) await Plugins.ScheduleFiles.download({ url: url.href });
+      else window.open(url.href, '_blank', 'noopener,noreferrer');
+    } catch {
+      alert('Не удалось открыть браузер. Проверьте ссылку HTTPS и наличие браузера.');
+    }
+  }
+  $('#download-ics').onclick = downloadInBrowser;
+  $('#diag-download').onclick = downloadInBrowser;
+  $('#diag-import').onclick = () => $('#set-file').click();
+
   $('#btn-backup').onclick = async () => {
     const json = JSON.stringify({ homework: state.homework }, null, 2);
     if (NATIVE && Plugins.Filesystem && Plugins.Share) {

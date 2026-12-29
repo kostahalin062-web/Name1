@@ -28,10 +28,17 @@ try {
  Copy-Item res/* android/app/src/main/res/ -Recurse -Force
  $manifest='android/app/src/main/AndroidManifest.xml'
  $m=(Get-Content $manifest -Raw).Replace('</manifest>','<uses-permission android:name="android.permission.USE_EXACT_ALARM" /></manifest>')
+ $m=$m.Replace('</activity>',(Get-Content native/filters.xml -Raw)+'</activity>')
  Set-Content $manifest $m -NoNewline
+ $src='android/app/src/main/java/'+$config.appId.Replace('.','/')
+ if (!(Test-Path "$src/MainActivity.java")) {throw 'Unexpected Android template'}
+ foreach ($java in Get-ChildItem native/*.java) {
+   $body=(Get-Content $java.FullName -Raw).Replace('package com.getcapacitor.myapp;', "package $($config.appId);")
+   Set-Content "$src/$($java.Name)" $body -NoNewline
+ }
  $file='android/app/build.gradle'
  $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
- $code=20003
+ $code=20004
  $g=(Get-Content $file -Raw) -replace 'versionCode 1\b',"versionCode $code" -replace 'versionName "1\.0"',('versionName "'+$version+'"')
  Set-Content $file $g -NoNewline
  & $gradle -p android --max-workers=3 :app:assembleDebug
