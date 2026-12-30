@@ -395,6 +395,33 @@ async function tests() {
     },
     { empty, ics },
   );
+  await probe.evaluate((empty) => {
+    window.Capacitor.Plugins.ScheduleCronet = {
+      async get(options) {
+        window.cronetUrl = options.url;
+        if (window.cronetErr) throw { code: window.cronetErr };
+        return { status: 200, protocol: 'h2', data: empty };
+      },
+    };
+  }, empty);
+  const msg = await run();
+  check(
+    msg.includes('Cronet') &&
+      msg.includes('Пар: 0') &&
+      msg.includes('h2') &&
+      (await probe.evaluate(() => !window.nativeCalls.length)),
+    'Cronet принимает пустой ICS без резервного запроса',
+  );
+  await probe.evaluate(() => (window.cronetErr = 'NET_8_-101'));
+  check(
+    (await run()).includes('RESET') &&
+      (await probe.locator('.probe').nth(1).innerText()).includes('Android HTTP'),
+    'После сброса Cronet используется Android HTTP',
+  );
+  await probe.evaluate(() => {
+    delete window.Capacitor.Plugins.ScheduleCronet;
+    window.nativeCalls = [];
+  });
   const direct = await run();
   const options = await probe.evaluate(() => window.nativeCalls[0]);
   check(

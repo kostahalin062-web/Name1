@@ -27,7 +27,7 @@ try {
  Assert-Step
  Copy-Item res/* android/app/src/main/res/ -Recurse -Force
  $manifest='android/app/src/main/AndroidManifest.xml'
- $m=(Get-Content $manifest -Raw).Replace('</manifest>','<uses-permission android:name="android.permission.USE_EXACT_ALARM" /></manifest>')
+ $m=(Get-Content $manifest -Raw).Replace('</manifest>','<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /><uses-permission android:name="android.permission.USE_EXACT_ALARM" /></manifest>')
  $m=$m.Replace('</activity>',(Get-Content native/filters.xml -Raw)+'</activity>')
  Set-Content $manifest $m -NoNewline
  $src='android/app/src/main/java/'+$config.appId.Replace('.','/')
@@ -38,8 +38,9 @@ try {
  }
  $file='android/app/build.gradle'
  $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
- $code=20004
+ $code=20005
  $g=(Get-Content $file -Raw) -replace 'versionCode 1\b',"versionCode $code" -replace 'versionName "1\.0"',('versionName "'+$version+'"')
+ $g += "`ndependencies { implementation 'org.chromium.net:cronet-bundled:500.1.0' }`n"
  Set-Content $file $g -NoNewline
  & $gradle -p android --max-workers=3 :app:assembleDebug
  Assert-Step

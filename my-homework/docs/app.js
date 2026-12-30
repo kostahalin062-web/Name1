@@ -184,7 +184,7 @@
       const http = a.local ? 'На устройстве' : Number(a.http) ? 'HTTP ' + Number(a.http) : a.pending ? 'Запрос…' : 'Нет ответа';
       const range = a.first ? ' · ' + fromYmd(a.first).toLocaleDateString('ru-RU') +
         ' – ' + fromYmd(a.last).toLocaleDateString('ru-RU') : '';
-      const details = [a.transport, a.ms != null ? a.ms + ' мс' : '',
+      const details = [a.transport, a.protocol, a.netError, a.ms != null ? a.ms + ' мс' : '',
         a.bytes != null ? a.bytes + ' Б' : ''].filter(Boolean).join(' · ');
       const freshness = a.checked ? 'Копия проверена ' + fromYmd(a.checked).toLocaleDateString('ru-RU') +
         (a.checked < ymd(addDays(new Date(), -1)) ? ' · устарела' : '') : '';
@@ -199,7 +199,7 @@
         ${!a.error && a.last && a.last < todayYmd() ? '<p>Только прошедшие занятия.</p>' : ''}
       </article>`;
     }).join('');
-    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.4' ? '' : ' · до обновления') + '</p>' : '') +
+    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.5' ? '' : ' · до обновления') + '</p>' : '') +
       (rows || '<p>Проверок пока не было.</p>') +
       '<dl><dt>Успешная проверка сайта группы</dt><dd>' +
       (synced ? stamp(synced.at) + ' · Пар: ' + synced.count : 'Ещё не было') +
@@ -240,6 +240,28 @@
     return ['NETWORK', 'Сетевой запрос не выполнен. Причина не передана.'];
   }
 
+  function cronetFailure(err, expired, attempt) {
+    const code = expired ? 'TIMEOUT' : err?.code;
+    const match = /^NET_(\d+)_(-?\d+)$/.exec(code);
+    if (match) {
+      attempt.netError = 'net ' + match[2];
+      const id = Number(match[2]);
+      if (id <= -200 && id >= -299) return ['TLS_CERT', 'Не удалось проверить сертификат.'];
+      if ([-107, -113, -117, -150].includes(id)) return ['TLS', 'Ошибка защищённого соединения.'];
+    }
+    const reason = match ? ['NETWORK','DNS','OFFLINE','CHANGED','TIMEOUT','CLOSED','TIMEOUT',
+      'REFUSED','RESET','NO_ROUTE','QUIC'][Number(match[1])] : code;
+    const messages = new Map([
+      ['DNS','Не удалось определить адрес сервера.'], ['OFFLINE','Нет сети.'],
+      ['CHANGED','Сеть изменилась во время запроса.'], ['TIMEOUT','Время ожидания истекло.'],
+      ['CLOSED','Соединение закрыто.'], ['REFUSED','Сервер отклонил подключение.'],
+      ['RESET','Соединение сброшено.'], ['NO_ROUTE','Сервер недоступен.'],
+      ['QUIC','Ошибка протокола QUIC.'], ['REDIRECT','Недопустимое перенаправление.'],
+      ['TOO_LARGE','Размер ICS превышает 4 МБ.'], ['UNAVAILABLE','Не удалось запустить Cronet.']
+    ]);
+    return messages.has(reason) ? [reason, messages.get(reason)] : ['NETWORK','Ошибка подключения Cronet.'];
+  }
+
   function httpFailure(status) {
     if (status === 401 || status === 403) return 'Сайт ограничил доступ к файлу.';
     if (status === 404) return 'Файл не найден. Проверьте ссылку группы.';
@@ -248,12 +270,12 @@
     return 'Сервер не вернул расписание.';
   }
 
-  async function fetchText(url, attempt, direct) {
+  async function fetchText(url, attempt, direct, cronet) {
     const started = performance.now();
     const controller = new AbortController();
-    const limit = direct ? 20000 : 12000;
+    const limit = cronet ? 15000 : direct ? 20000 : 12000;
     let timer, timedOut = false;
-    attempt.transport = attempt.local ? 'Файл APK' : direct ? 'Android HTTP' : NATIVE ? 'WebView' : 'Браузер';
+    attempt.transport = cronet ? 'Cronet' : attempt.local ? 'Файл APK' : direct ? 'Android HTTP' : NATIVE ? 'WebView' : 'Браузер';
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => {
         timedOut = true;
@@ -264,7 +286,7 @@
     try {
       // Capacitor's patched fetch routes GET through the WebView proxy. The
       // native plugin preserves Android error codes and the ICS response text.
-      const request = direct ? Plugins.CapacitorHttp.get({
+      const request = cronet ? Plugins.ScheduleCronet.get({url}) : direct ? Plugins.CapacitorHttp.get({
         url,
         responseType: 'text',
         connectTimeout: 8000,
@@ -277,13 +299,14 @@
         },
       }) : fetch(url, { cache: 'no-store', signal: controller.signal });
       const res = await Promise.race([request, timeout]);
+      if (cronet && /^(h[23](-[0-9]+)?|http\/1\.[01])$/.test(res.protocol)) attempt.protocol = res.protocol;
       attempt.http = Number(res.status) || 0;
       if (!attempt.http) throw new Error();
       if (attempt.http < 200 || attempt.http >= 300) {
         attempt.code = 'HTTP';
         throw new Error(httpFailure(attempt.http));
       }
-      const body = direct ? res.data : await Promise.race([res.text(), timeout]);
+      const body = (cronet || direct) ? res.data : await Promise.race([res.text(), timeout]);
       const text = body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body);
       attempt.bytes = new TextEncoder().encode(text).length;
       if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(text)) {
@@ -293,9 +316,10 @@
       return text;
     } catch (err) {
       if (attempt.code) throw err;
-      const [code, reason] = networkFailure(err, timedOut);
+      const [code, reason] = cronet ? cronetFailure(err, timedOut, attempt) : networkFailure(err, timedOut);
       attempt.code = code;
-      attempt.retry = direct && ['TIMEOUT', 'CONNECT', 'NETWORK', 'RESET', 'DNS'].includes(code);
+      if (cronet) attempt.retry = !['TLS_CERT','TLS','REDIRECT','TOO_LARGE'].includes(code);
+      else attempt.retry = direct && ['TIMEOUT', 'CONNECT', 'NETWORK', 'RESET', 'DNS'].includes(code);
       throw new Error(reason);
     } finally {
       clearTimeout(timer);
@@ -318,14 +342,15 @@
       sources.push([(NATIVE ? PAGES_ICS : LOCAL_ICS) + '?t=' + Date.now(), 'копия на GitHub']);
       if (NATIVE && !state.lessons.length) sources.push([LOCAL_ICS, 'встроенная копия', true]);
     }
-    report = { at: new Date().toISOString(), attempts: [], version: '2.0.4' };
+    report = { at: new Date().toISOString(), attempts: [], version: '2.0.5' };
     let accepted;
     while (sources.length) {
       const [address, name, local = false, retry = false] = sources.shift();
-      const direct = !retry && !local && /^https:\/\//i.test(address) && typeof Plugins.CapacitorHttp?.get === 'function';
+      const cronet = !retry && /^https:\/\/(www\.)?asu\.ru\//i.test(address) && typeof Plugins.ScheduleCronet?.get === 'function';
+      const direct = !cronet && retry !== 'webview' && !local && /^https:\/\//i.test(address) && typeof Plugins.CapacitorHttp?.get === 'function';
       const attempt = { name, local, pending: true };
       report.attempts.push(attempt);
-      const request = fetchText(address, attempt, direct);
+      const request = fetchText(address, attempt, direct, cronet);
       diagnostics();
       try {
         const text = await request;
@@ -355,7 +380,7 @@
       } catch (err) {
         if (generation !== refreshGeneration) return;
         attempt.error = err.message;
-        if (attempt.retry) sources.unshift([address, name, local, true]);
+        if (attempt.retry) sources.unshift([address, name, local, cronet ? 'android' : 'webview']);
       } finally { attempt.pending = false; }
     }
     refreshing = false;
