@@ -46,7 +46,7 @@ import java.util.function.BooleanSupplier;
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 public class AlarmOnDeviceTest {
     private static final String TAG = "BudilnikTest";
-    private static final String PKG = "ru.para.budilnik";
+
 
     private Instrumentation inst;
     private Context ctx;
@@ -60,7 +60,7 @@ public class AlarmOnDeviceTest {
         device = UiDevice.getInstance(inst);
         store = new Store(ctx);
         if (Build.VERSION.SDK_INT >= 33) {
-            inst.getUiAutomation().grantRuntimePermission(PKG, Manifest.permission.POST_NOTIFICATIONS);
+            inst.getUiAutomation().grantRuntimePermission(ctx.getPackageName(), Manifest.permission.POST_NOTIFICATIONS);
         }
         shell("mkdir -p /data/local/tmp/shots");
         store.saveSeries(new ArrayList<>());
@@ -82,9 +82,10 @@ public class AlarmOnDeviceTest {
 
     @Test
     public void b_mainScreenSetsAlarmsInClock() {
+        store.manual(LocalDate.now().plusDays(1).toString(), 300, 330);
         openMain();
         screenshot("1-main");
-        UiObject2 set = scrollTo("Поставить в «Часы»");
+        UiObject2 set = scrollTo("Поставить будильники");
         set.click();
         UiObject2 again = device.wait(Until.findObject(By.text("Поставить").clazz("android.widget.Button")), 2000);
         if (again != null) again.click();
@@ -109,7 +110,7 @@ public class AlarmOnDeviceTest {
         assertTrue("settings screen opened", device.wait(Until.hasObject(By.text("Во сколько вставать")), 10000));
         screenshot("3-settings");
         device.pressBack();
-        assertTrue("back to the main screen", device.wait(Until.hasObject(By.text("⏰ Будильник на пары")), 10000));
+        assertTrue("back to the main screen", device.wait(Until.hasObject(By.text("Будильник на пары")), 10000));
         device.pressHome();
     }
 
@@ -130,7 +131,7 @@ public class AlarmOnDeviceTest {
     private void openMain() {
         Intent i = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         ctx.startActivity(i);
-        assertTrue("main screen opened", device.wait(Until.hasObject(By.text("⏰ Будильник на пары")), 15000));
+        assertTrue("main screen opened", device.wait(Until.hasObject(By.text("Будильник на пары")), 15000));
     }
 
     private UiObject2 scrollTo(String text) {

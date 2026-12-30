@@ -33,6 +33,11 @@ public class SettingsActivity extends Activity {
     private Button reminderTime;
     private TextView totalLine;
     private boolean loading;
+    private TextView report;
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Ui.themed(base));
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -49,6 +54,13 @@ public class SettingsActivity extends Activity {
         super.onDestroy();
     }
 
+    private String diagnostics() {
+        long last = store.lastUpdate();
+        return store.report() + (last == 0 ? "" : "\nПоследнее сохранение · " +
+                java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM, HH:mm")));
+    }
+
     private View build() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -58,22 +70,31 @@ public class SettingsActivity extends Activity {
         scroll.addView(root);
 
         LinearLayout header = ui.row();
-        header.setBackgroundColor(ui.dark ? 0xFF1A1D2E : 0xFF3B5BDB);
-        header.setPadding(ui.dp(8), ui.dp(14), ui.dp(20), ui.dp(14));
-        TextView back = ui.text("←", 24, 0xFFFFFFFF, false);
-        back.setGravity(Gravity.CENTER);
-        back.setContentDescription("Назад");
-        back.setOnClickListener(v -> finish());
-        header.addView(back, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
-        header.addView(ui.text("Настройки", 22, 0xFFFFFFFF, true), ui.weight(1, 4));
+        header.setPadding(ui.dp(15), ui.dp(14), ui.dp(20), 0);
+        header.addView(ui.action(R.drawable.ic_back, "Назад", v -> finish()));
+        header.addView(ui.text("Настройки", 22, ui.text, true), ui.weight(1, 12));
         root.addView(header);
+        LinearLayout colors = ui.card();
+        colors.addView(ui.title("Тема"));
+        LinearLayout choices = ui.row();
+        String[] names = {"Система", "Светлая", "Тёмная"};
+        for (int i=0; i<3; i++) {
+            int mode = i;
+            Button choice = ui.button(names[i], store.theme()==mode, v -> {
+                if (store.theme()!=mode) { store.theme(mode); recreate(); }
+            });
+            choice.setPadding(ui.dp(3),0,ui.dp(3),0);
+            choice.setTextSize(13);
+            choices.addView(choice, ui.weight(1,i==0?0:4));
+        }
+        colors.addView(choices);
+        root.addView(colors);
 
         // how early to get up
         LinearLayout prep = ui.card();
         prep.addView(ui.title("Во сколько вставать"));
         prep.addView(numberRow("Дорога до пары, мин", store.roadMin(), store::setRoadMin));
         prep.addView(numberRow("Утренние сборы, мин", store.morningMin(), store::setMorningMin));
-        prep.addView(numberRow("Помыться, мин", store.showerMin(), store::setShowerMin));
         totalLine = ui.text("", 13, ui.muted, false);
         prep.addView(totalLine, ui.full(6));
         root.addView(prep);
@@ -102,6 +123,11 @@ public class SettingsActivity extends Activity {
                 + "придёт уведомление — нажми «Поставить», и будильники на завтра встанут сами. "
                 + "Если на завтра пар нет или будильники уже стоят, уведомления не будет.", 12, ui.muted, false), ui.full(8));
         rem.addView(ui.button("Показать, как выглядит", false, v -> {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4);
+                return;
+            }
             Reminder.show(this, java.time.LocalDate.now().plusDays(1),
                     "Завтра пара в 08:00 — поставить будильники?", "Так будет выглядеть напоминание.");
             toast("Уведомление отправлено");
@@ -111,30 +137,40 @@ public class SettingsActivity extends Activity {
         // timetable
         LinearLayout sch = ui.card();
         sch.addView(ui.title("Расписание"));
-        sch.addView(ui.text("Ссылка на расписание (.ics)", 13, ui.muted, false));
+        sch.addView(ui.text("Страница группы АлтГУ или ссылка ICS", 13, ui.muted, false));
         EditText url = new EditText(this);
         url.setText(store.url());
         url.setTextSize(13);
         url.setTextColor(ui.text);
-        url.setSingleLine(true);
-        url.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        url.addTextChangedListener(watcher(s -> store.setUrl(s.trim().isEmpty() ? Store.DEFAULT_URL : s.trim())));
+        url.setSingleLine(false);
+        url.setMaxLines(3);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        url.addTextChangedListener(watcher(s -> store.setUrl(s.trim().isEmpty() ? Store.ASU_URL : s.trim())));
         sch.addView(url);
-        sch.addView(ui.text("Берётся то же расписание, что в приложении «Моё ДЗ» (его копия обновляется каждый день). "
-                + "Если ссылка недоступна — пробую сайт АлтГУ, а без интернета — сохранённую копию.", 12, ui.muted, false), ui.full(4));
-        sch.addView(ui.button("⟳ Обновить расписание", false, v -> refreshSchedule()), ui.full(12));
+        sch.addView(ui.text("Текущая неделя и две следующие. Без сети доступна последняя копия.", 13, ui.muted, false), ui.full(6));
+        sch.addView(ui.button("Обновить расписание", false, v -> {
+            try {
+                String link = Timetable.normalize(url.getText().toString());
+                url.setText(link);
+                refreshSchedule();
+            } catch (IllegalArgumentException ex) { url.setError("Нужна ссылка HTTPS"); }
+        }), ui.full(12));
+        sch.addView(ui.title("Диагностика загрузки"), ui.full(14));
+        report = ui.text(diagnostics(), 14, ui.muted, false);
+        sch.addView(report);
         sch.addView(ui.button("Загрузить файл .ics вручную", false, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             try { startActivityForResult(i, REQ_FILE); } catch (RuntimeException e) { toast("Не нашёл менеджер файлов"); }
         }), ui.full(8));
-        root.addView(sch);
+        root.addView(sch, 2);
 
         // check
         LinearLayout chk = ui.card();
         chk.addView(ui.title("Проверка"));
-        chk.addView(ui.button("🔔 Поставить пробный будильник через 2 минуты", false, v -> testAlarm()), ui.full(0));
+        chk.addView(ui.button("Поставить пробный будильник через 2 минуты", false, v -> testAlarm()), ui.full(0));
         chk.addView(ui.text("Будильник появится в «Часах». После проверки его можно удалить там.", 12, ui.muted, false), ui.full(6));
         root.addView(chk);
+
         return scroll;
     }
 
@@ -145,7 +181,7 @@ public class SettingsActivity extends Activity {
 
     private void renderTotal() {
         totalLine.setText("Вставать за " + MainActivity.dur(store.prepMin()) + " до первой пары"
-                + (store.shower() ? " (с душем)" : "") + ".");
+                + (store.shower() ? " (+60 минут)" : "") + ".");
     }
 
     private void pickReminderTime() {
@@ -158,7 +194,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void testAlarm() {
-        LocalDateTime t = LocalDateTime.now().plusMinutes(2).withSecond(0).withNano(0);
+        LocalDateTime t = Alarms.trial(LocalDateTime.now());
         try {
             startActivity(Alarms.setIntent(t, "Проверка будильника"));
             toast("Будильник на " + Plan.hm(t) + " отправлен в «Часы»");
@@ -203,12 +239,13 @@ public class SettingsActivity extends Activity {
     private void refreshSchedule() {
         if (loading) return;
         loading = true;
-        toast("Обновляю расписание…");
+        report.setText("Обновляю расписание…");
         bg.execute(() -> {
             Schedule s = Schedule.download(this, store);
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing() || isDestroyed()) return;
+                report.setText(diagnostics());
                 toast(s != null ? "Расписание обновлено" : "Не удалось скачать — использую сохранённую копию");
             });
         });
@@ -220,7 +257,8 @@ public class SettingsActivity extends Activity {
         if (code != REQ_FILE || result != RESULT_OK || data == null || data.getData() == null) return;
         try (InputStream in = getContentResolver().openInputStream(data.getData())) {
             Schedule s = in == null ? null : Schedule.importText(this, store, Schedule.readAll(in));
-            toast(s == null ? "Это не файл расписания .ics" : "Расписание загружено");
+            report.setText(diagnostics());
+            toast(s == null ? "Это не файл расписания .ics" : store.report());
         } catch (Exception e) {
             toast("Не удалось прочитать файл");
         }

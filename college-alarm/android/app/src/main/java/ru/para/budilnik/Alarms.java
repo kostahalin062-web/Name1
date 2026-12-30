@@ -26,6 +26,20 @@ final class Alarms {
         return out;
     }
 
+    // Include both user-selected endpoints even if the last gap is shorter.
+    static List<LocalDateTime> series(LocalDateTime[] range, int interval) {
+        List<LocalDateTime> result = times(range[0], range[1], interval);
+        if (!result.isEmpty() && !result.get(result.size()-1).equals(range[1])) result.add(range[1]);
+        return result;
+    }
+
+    static LocalDateTime[] range(LocalDate day, int first, int last, boolean earlier) {
+        int shift = earlier ? 60 : 0;
+        LocalDateTime end = day.atStartOfDay().plusMinutes(last - shift);
+        int minutes = Math.floorMod(last - first, 1440);
+        return new LocalDateTime[]{end.minusMinutes(minutes), end};
+    }
+
     /**
      * Moves the window [from, to] by whole days to its nearest occurrence that has not ended yet.
      * E.g. at 10:30 a window "13:00–13:30" chosen on tomorrow's card becomes today 13:00–13:30
@@ -35,6 +49,16 @@ final class Alarms {
         while (!to.isAfter(now)) { from = from.plusDays(1); to = to.plusDays(1); }
         while (to.minusDays(1).isAfter(now)) { from = from.minusDays(1); to = to.minusDays(1); }
         return new LocalDateTime[]{from, to};
+    }
+
+    static LocalDateTime[] manualWindow(LocalDate day, int first, int last, boolean earlier, LocalDateTime now) {
+        LocalDateTime[] base = range(day, first, last, false);
+        LocalDateTime[] next = nearest(base[0], base[1], now);
+        if (earlier) {
+            next[0] = next[0].minusHours(1);
+            next[1] = next[1].minusHours(1);
+        }
+        return next;
     }
 
     /** Can the system clock ring at {@code t}, i.e. is it within the next 24 hours? */
@@ -49,6 +73,10 @@ final class Alarms {
     static LocalDate targetDay(LocalDateTime now, LocalDateTime todayWake) {
         if (todayWake != null && todayWake.isAfter(now)) return now.toLocalDate();
         return now.toLocalDate().plusDays(1);
+    }
+
+    static LocalDateTime trial(LocalDateTime now) {
+        return now.plusMinutes(2).withSecond(0).withNano(0);
     }
 
     /** Intent for the Clock app: a one-time alarm, set silently when the Clock supports it. */

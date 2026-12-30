@@ -27,17 +27,32 @@ final class Store {
 
     int roadMin() { return p.getInt("road", DEFAULT_ROAD); }
     int morningMin() { return p.getInt("morning", DEFAULT_MORNING); }
-    int showerMin() { return p.getInt("shower", DEFAULT_SHOWER); }
+    int showerMin() { return DEFAULT_SHOWER; }
     boolean shower() { return p.getBoolean("showerOn", false); }
-    int intervalMin() { return p.getInt("interval", 5); }
+    int intervalMin() { return Math.max(1, Math.min(10, p.getInt("interval", 5))); }
     /** How long before the "get up by" time the first alarm rings. */
     int spanMin() { return p.getInt("span", 30); }
-    String url() { return p.getString("url", DEFAULT_URL); }
+    String url() { String url = p.getString("url", ASU_URL); return DEFAULT_URL.equals(url) ? ASU_URL : url; }
     long lastUpdate() { return p.getLong("lastUpdate", 0); }
 
     void setRoadMin(int v) { p.edit().putInt("road", v).apply(); }
     void setMorningMin(int v) { p.edit().putInt("morning", v).apply(); }
-    void setShowerMin(int v) { p.edit().putInt("shower", v).apply(); }
+    String report() { return p.getString("report", "Проверок пока не было"); }
+    void report(String text) { p.edit().putString("report", text).apply(); }
+    int theme() { return p.getInt("theme", 0); }
+    void theme(int mode) { p.edit().putInt("theme", mode).apply(); }
+    void nap(boolean value) { p.edit().putBoolean("nap",value).apply(); }
+    boolean nap() { return p.getBoolean("nap",false); }
+    boolean earlier(String day) {
+        return manualFor(day) && nap() ? p.getBoolean("napEarlier", false) : shower();
+    }
+    void napEarlier(boolean value) { p.edit().putBoolean("napEarlier",value).apply(); }
+    void manual(String day, int first, int last) {
+        p.edit().putString("manualDay", day).putInt("first", first).putInt("last", last).apply();
+    }
+    boolean manualFor(String day) { return day.equals(p.getString("manualDay", "")); }
+    int first() { return p.getInt("first", 300); }
+    int last() { return p.getInt("last", 330); }
     void setShower(boolean v) { p.edit().putBoolean("showerOn", v).apply(); }
     void setIntervalMin(int v) { p.edit().putInt("interval", v).apply(); }
     void setSpanMin(int v) { p.edit().putInt("span", v).apply(); }
@@ -66,10 +81,11 @@ final class Store {
         long end;         // last alarm not later than this, epoch ms
         int interval;     // minutes
         String label;
+        boolean exactEnd;
 
-        int count() { return (int) ((end - start) / (interval * 60000L)) + 1; }
+        int count() { return (int) ((end - start) / (interval * 60000L)) + 1 + (exactEnd && (end-start) % (interval*60000L) != 0 ? 1 : 0); }
 
-        long lastTime() { return start + (count() - 1) * interval * 60000L; }
+        long lastTime() { return exactEnd ? end : start + (count() - 1) * interval * 60000L; }
 
         /** First alarm of this series strictly after {@code after}, or -1. */
         long nextAfter(long after) {
@@ -77,16 +93,17 @@ final class Store {
             long step = interval * 60000L;
             long k = (after - start) / step + 1;
             long t = start + k * step;
-            return t <= end ? t : -1;
+            return t <= end ? t : exactEnd && after < end ? end : -1;
         }
 
         JSONObject toJson() throws JSONException {
             return new JSONObject().put("id", id).put("date", dateKey).put("start", start)
-                    .put("end", end).put("interval", interval).put("label", label);
+                    .put("end", end).put("exactEnd", exactEnd).put("interval", interval).put("label", label);
         }
 
         static Series fromJson(JSONObject o) {
             Series s = new Series();
+            s.exactEnd = o.optBoolean("exactEnd");
             s.id = o.optString("id");
             s.dateKey = o.optString("date");
             s.start = o.optLong("start");

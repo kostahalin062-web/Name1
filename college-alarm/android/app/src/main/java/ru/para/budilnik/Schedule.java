@@ -7,8 +7,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -52,9 +50,16 @@ final class Schedule {
     /** The earliest lesson of every day. */
     final TreeMap<LocalDate, Lesson> firstByDay = new TreeMap<>();
     final String calName;
+    private final List<Lesson> all;
+    int count, cancelled;
+
+    void limit(LocalDate first, LocalDate last) {
+        firstByDay.keySet().removeIf(d -> d.isBefore(first) || d.isAfter(last));
+        count = (int)all.stream().filter(l -> !l.date.isBefore(first) && !l.date.isAfter(last)).count();
+    }
 
     private Schedule(List<Lesson> lessons, String calName) {
-        this.calName = calName;
+        this.calName = calName; all = lessons; count = lessons.size();
         for (Lesson l : lessons) {
             Lesson cur = firstByDay.get(l.date);
             if (cur == null || l.start.isBefore(cur.start)) firstByDay.put(l.date, l);
@@ -65,21 +70,40 @@ final class Schedule {
 
     static Schedule parse(String text) {
         String unfolded = text.replace("\r\n", "\n").replace("\r", "\n").replaceAll("\n[ \t]", "");
+        unfolded = unfolded.replace("\uFEFF", "").trim();
+        if (!unfolded.startsWith("BEGIN:VCALENDAR\n") || !unfolded.endsWith("\nEND:VCALENDAR"))
+            throw new IllegalArgumentException();
+        java.util.ArrayDeque<String> stack = new java.util.ArrayDeque<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        int cancelled = 0;
         List<Lesson> lessons = new ArrayList<>();
         String calName = "";
         Map<String, String> ev = null;
         for (String line : unfolded.split("\n")) {
+            if (line.startsWith("BEGIN:")) {
+                if (line.equals("BEGIN:VCALENDAR") && (!stack.isEmpty() || unfolded.indexOf(line) != unfolded.lastIndexOf(line))) throw new IllegalArgumentException();
+                if (line.equals("BEGIN:VEVENT") && stack.size() != 1) throw new IllegalArgumentException();
+                stack.push(line.substring(6));
+            } else if (line.startsWith("END:")) {
+                if (stack.isEmpty() || !stack.pop().equals(line.substring(4))) throw new IllegalArgumentException();
+            }
             if (line.equals("BEGIN:VEVENT")) { ev = new HashMap<>(); continue; }
             if (line.equals("END:VEVENT")) {
                 if (ev != null) {
                     Lesson l = toLesson(ev);
-                    if (l != null) lessons.add(l);
+                    if ("CANCELLED".equalsIgnoreCase(ev.get("STATUS"))) cancelled++;
+                    else {
+                        if (l == null || l.subject.trim().isEmpty()) throw new IllegalArgumentException();
+                        String key = ev.getOrDefault("UID", l.subject + l.room) + "|" + l.date + "|" + l.start;
+                        if (seen.add(key)) lessons.add(l);
+                    }
                 }
                 ev = null;
                 continue;
             }
             int idx = line.indexOf(':');
-            if (idx < 0) continue;
+            if (idx < 0 && !line.trim().isEmpty()) throw new IllegalArgumentException();
+            if (idx < 0 || stack.size() > 2) continue;
             String name = line.substring(0, idx).split(";")[0].toUpperCase();
             String value = line.substring(idx + 1);
             if (ev == null) {
@@ -88,7 +112,10 @@ final class Schedule {
                 ev.put(name, name.startsWith("DT") ? value : unescape(value));
             }
         }
-        return new Schedule(lessons, calName);
+        if (!stack.isEmpty()) throw new IllegalArgumentException();
+        Schedule result = new Schedule(lessons, calName);
+        result.cancelled = cancelled;
+        return result;
     }
 
     private static String unescape(String s) {
@@ -135,50 +162,49 @@ final class Schedule {
         File f = cacheFile(c);
         if (f.exists()) {
             try (InputStream in = new java.io.FileInputStream(f)) {
-                Schedule s = parse(readAll(in));
-                if (!s.isEmpty()) return s;
-            } catch (IOException ignored) { }
-        }
-        try (InputStream in = c.getAssets().open("schedule.ics")) {
-            return parse(readAll(in));
-        } catch (IOException e) {
-            return parse("");
-        }
-    }
-
-    /**
-     * Downloads the timetable (user URL first, then the university site) and caches it.
-     * Runs on a background thread. Returns null when every source failed.
-     */
-    static Schedule download(Context c, Store store) {
-        String[] urls = {store.url(), Store.DEFAULT_URL, Store.ASU_URL};
-        for (String u : urls) {
-            if (u == null || u.trim().isEmpty()) continue;
-            try {
-                String text = fetch(u.trim());
-                if (!text.contains("BEGIN:VCALENDAR")) continue;
-                Schedule s = parse(text);
-                if (s.isEmpty() && !text.contains("BEGIN:VEVENT")) continue;
-                saveCache(c, text);
-                store.setLastUpdate(System.currentTimeMillis());
+                String raw = readAll(in);
+                Schedule s = parse(raw);
+                Matcher marker = Pattern.compile("(?m)^X-ALARM-MONDAY:([0-9-]+)").matcher(raw);
+                if (marker.find()) {
+                    LocalDate monday = LocalDate.parse(marker.group(1));
+                    s.limit(monday, monday.plusDays(20));
+                }
                 return s;
             } catch (IOException | RuntimeException ignored) { }
         }
-        return null;
+        try (InputStream in = c.getAssets().open("schedule.ics")) {
+            return parse(readAll(in));
+        } catch (IOException | RuntimeException e) {
+            return new Schedule(new ArrayList<>(), "");
+        }
     }
 
-    /** Saves an .ics the user picked by hand. Returns the parsed schedule or null if it is not a timetable. */
-    static Schedule importText(Context c, Store store, String text) {
-        if (text == null || !text.contains("BEGIN:VCALENDAR")) return null;
-        Schedule s = parse(text);
+    static Schedule download(Context c, Store store) {
+        String source = store.url();
         try {
-            saveCache(c, text);
-        } catch (IOException ignored) { }
-        store.setLastUpdate(System.currentTimeMillis());
-        return s;
+            return new Timetable(source, LocalDate.now()).sync(c, store, source, store.lastUpdate());
+        } catch (IllegalArgumentException ex) {
+            store.report("Проверьте ссылку на расписание");
+            return null;
+        }
     }
 
-    private static void saveCache(Context c, String text) throws IOException {
+    static synchronized Schedule importText(Context c, Store store, String text) {
+        if (text == null) return null;
+        try {
+            Schedule s = parse(text);
+            if (s.isEmpty() && s.cancelled == 0) {
+                store.report("Файл ICS без занятий. Сохранённая копия оставлена.");
+                return loadLocal(c);
+            }
+            saveCache(c, text);
+            store.setLastUpdate(System.currentTimeMillis());
+            store.report("Файл ICS · Занятий: " + s.count);
+            return s;
+        } catch (IOException | IllegalArgumentException ex) { return null; }
+    }
+
+    static void saveCache(Context c, String text) throws IOException {
         File tmp = new File(c.getFilesDir(), "schedule.ics.tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(text.getBytes(StandardCharsets.UTF_8));
@@ -186,28 +212,14 @@ final class Schedule {
         if (!tmp.renameTo(cacheFile(c))) throw new IOException("rename failed");
     }
 
-    private static String fetch(String u) throws IOException {
-        HttpURLConnection con = (HttpURLConnection) new URL(u).openConnection();
-        con.setConnectTimeout(15000);
-        con.setReadTimeout(20000);
-        con.setInstanceFollowRedirects(true);
-        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Budilnik");
-        con.setRequestProperty("Cache-Control", "no-cache");
-        try {
-            if (con.getResponseCode() / 100 != 2) throw new IOException("HTTP " + con.getResponseCode());
-            try (InputStream in = con.getInputStream()) {
-                return readAll(in);
-            }
-        } finally {
-            con.disconnect();
-        }
-    }
-
     static String readAll(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[16384];
         int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        while ((n = in.read(buf)) > 0) {
+            if (out.size() + n > 4194304) throw new IOException("ICS > 4 MB");
+            out.write(buf, 0, n);
+        }
         return out.toString("UTF-8");
     }
 }

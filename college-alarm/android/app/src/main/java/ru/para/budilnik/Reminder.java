@@ -62,8 +62,9 @@ public class Reminder extends BroadcastReceiver {
         Schedule s = Schedule.loadLocal(c);
         Schedule.Lesson l = s.firstByDay.get(tomorrow);
         if (l == null) return; // no lessons — nothing to remind about
-        LocalDateTime wake = Plan.wakeFor(s, store, tomorrow);
-        LocalDateTime from = wake.minusMinutes(store.spanMin());
+        LocalDateTime[] range = Plan.automatic(s, store, tomorrow);
+        LocalDateTime wake = range[1];
+        LocalDateTime from = range[0];
         ZoneId z = ZoneId.systemDefault();
         if (store.overlapping(from.atZone(z).toInstant().toEpochMilli(),
                 wake.atZone(z).toInstant().toEpochMilli()) != null) return; // morning alarms already set
