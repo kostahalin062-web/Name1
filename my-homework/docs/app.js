@@ -146,7 +146,7 @@
     return result;
   }
 
-  function applyICS({ calName, lessons }, source) {
+  function applyICS({ calName, lessons }, source, period) {
     if (!lessons.length) {
       // Retain the timestamp and source of the actual lessons still on screen.
       if (!state.lessons.length && calName) {
@@ -157,8 +157,8 @@
       store.set('lastCheckDay', state.lastCheckDay);
       return;
     }
-    const min = lessons[0].date;
-    const max = lessons[lessons.length - 1].date;
+    const min = period?.start || lessons[0].date;
+    const max = period?.end || lessons[lessons.length - 1].date;
     const kept = state.lessons.filter(l => l.date < min || l.date > max);
     state.lessons = kept.concat(lessons).sort((a, b) => lkey(a).localeCompare(lkey(b)));
     if (calName) state.calName = calName;
@@ -199,7 +199,9 @@
         ${!a.error && a.last && a.last < todayYmd() ? '<p>Только прошедшие занятия.</p>' : ''}
       </article>`;
     }).join('');
-    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.5' ? '' : ' · до обновления') + '</p>' : '') +
+    $('#diag-result').innerHTML = (report ? '<p class="hint">Проверка · ' + stamp(report.at) + (report.version === '2.0.6' ? '' : ' · до обновления') + '</p>' : '') +
+      (report?.period ? '<p class="hint">3 недели · ' + fromYmd(report.period.start).toLocaleDateString('ru-RU') +
+        ' – ' + fromYmd(report.period.end).toLocaleDateString('ru-RU') + '</p>' : '') +
       (rows || '<p>Проверок пока не было.</p>') +
       '<dl><dt>Успешная проверка сайта группы</dt><dd>' +
       (synced ? stamp(synced.at) + ' · Пар: ' + synced.count : 'Ещё не было') +
@@ -328,21 +330,33 @@
   }
 
 
+  function scheduleRequest(link) {
+    if (!/^https?:\/\/(?:www\.)?asu\.ru\/timetable\//i.test(link)) return { url: link };
+    const address = new URL(link);
+    if (!address.searchParams.has('file')) return { url: link };
+    const monday = mondayOf(new Date());
+    const start = ymd(monday), end = ymd(addDays(monday, 20));
+    address.searchParams.set('date', start.replace(/-/g, '') + '-' + end.replace(/-/g, ''));
+    address.searchParams.sort();
+    return { url: address.href, period: { start, end } };
+  }
+
   async function refresh(manual, restart = false) {
     if (refreshing && !restart) return;
     refreshing = true;
     const generation = ++refreshGeneration;
     $('#btn-refresh').classList.add('spin');
     if (manual || !state.lessons.length) setStatus('Обновляю расписание…');
-    const url = state.settings.url || DEFAULT_URL;
-    const ownGroup = url === DEFAULT_URL;
+    const link = state.settings.url || DEFAULT_URL;
+    const { url, period } = scheduleRequest(link);
+    const ownGroup = link === DEFAULT_URL;
     const university = /^https?:\/\/(?:[\w-]+\.)*asu\.ru(?:[/:?#]|$)/i.test(url);
     const sources = [[url, university ? 'сайт АлтГУ' : 'ссылка группы']];
     if (ownGroup) {
       sources.push([(NATIVE ? PAGES_ICS : LOCAL_ICS) + '?t=' + Date.now(), 'копия на GitHub']);
       if (NATIVE && !state.lessons.length) sources.push([LOCAL_ICS, 'встроенная копия', true]);
     }
-    report = { at: new Date().toISOString(), attempts: [], version: '2.0.5' };
+    report = { at: new Date().toISOString(), attempts: [], period, version: '2.0.6' };
     let accepted;
     while (sources.length) {
       const [address, name, local = false, retry = false] = sources.shift();
@@ -356,6 +370,18 @@
         const text = await request;
         if (generation !== refreshGeneration) return;
         const calendar = readCalendar(text);
+        const windowDates = address === url ? period : null;
+        if (windowDates) {
+          // ASU can include a fourth week. Validate the full ICS before filtering.
+          const seen = new Set();
+          calendar.lessons = calendar.lessons.filter(l => {
+            if (l.date < period.start || l.date > period.end) return false;
+            const key = JSON.stringify([l.uid, l.date, l.start]);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        }
         const entries = calendar.lessons;
         attempt.count = entries.length;
         attempt.first = entries[0]?.date;
@@ -369,7 +395,7 @@
             throw new Error('В копии только прошлые занятия. Скачайте ICS через браузер.');
           }
         }
-        applyICS(calendar, name);
+        applyICS(calendar, name, windowDates);
         accepted = attempt;
         if (address === url) store.set('lastSiteSync', { at: new Date().toISOString(), count: entries.length });
         if (local) {
@@ -418,7 +444,7 @@
 
   // The schedule is checked once a day.
   function refreshIfNewDay() {
-    if (state.lastCheckDay !== todayYmd()) refresh(false);
+    if (state.lastCheckDay !== todayYmd() || (report && report.version !== '2.0.6')) refresh(false);
   }
 
   function setStatus(text, warn) {
@@ -1106,7 +1132,7 @@
 
   async function downloadInBrowser() {
     try {
-      const url = new URL(normalizeUrl($('#set-url').value));
+      const url = new URL(scheduleRequest(normalizeUrl($('#set-url').value)).url);
       if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
       if (NATIVE) await Plugins.ScheduleFiles.download({ url: url.href });
       else window.open(url.href, '_blank', 'noopener,noreferrer');

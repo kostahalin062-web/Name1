@@ -272,10 +272,22 @@ async function tests() {
   await click('#btn-refresh');
   await p.waitForSelector('#status.warn');
   check((await get('lessons')).length === lessons.length + count, 'offline retains schedule');
+  // Shift the fixture into the simulated current fortnight.
+  const dated = ics.replace(
+    /2026(11|12)([0-9]{2})T/g,
+    (_, m, d) =>
+      new Date(Date.UTC(2026, Number(m) - 1, Number(d) - 42)).toISOString().slice(0, 10).replace(/-/g, '') +
+      'T',
+  );
+  const extra = dated.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/)[0];
+  const oversized = dated.replace(
+    'END:VCALENDAR',
+    extra + '\n' + extra.replace(/20261012T/g, '20261102T') + '\nEND:VCALENDAR',
+  );
   let hits = 0;
   await p.route(/^https:\/\/www\.asu\.ru\//, (r) => {
     hits++;
-    return r.fulfill({ body: ics, headers: { 'access-control-allow-origin': '*' } });
+    return r.fulfill({ body: oversized, headers: { 'access-control-allow-origin': '*' } });
   });
   await click('#btn-refresh');
   await p.waitForFunction(() => !document.querySelector('#status').textContent);
@@ -284,6 +296,13 @@ async function tests() {
   await p.reload();
   await p.waitForFunction(() => localStorage.getItem('dz.lastCheckDay'));
   check(hits === 2, 'automatic daily update');
+  const refreshed = await get('lessons');
+  check(
+    refreshed.length === 2 * count &&
+      refreshed.filter((l) => l.date <= '2026-11-01').length === count &&
+      !refreshed.some((l) => l.date === '2026-11-02'),
+    'three-week sync drops duplicates and fourth week, preserves imported dates outside range',
+  );
   await click('#btn-menu');
   await p.fill('#set-url', 'asu.ru/timetable/students/15/98765/');
   await click('#btn-save-settings');
@@ -319,6 +338,32 @@ async function tests() {
   assert.deepEqual(await get('homework'), before);
   check(await p.locator('#dlg-settings').isVisible(), 'invalid import retained data');
   await p.close();
+  const roll = await open(true, true, 360);
+  const ranges = [];
+  await roll.route(/^https:\/\/www\.asu\.ru\//, (r) => {
+    ranges.push(new URL(r.request().url()).searchParams.get('date'));
+    return r.fulfill({ body: oversized, headers: { 'access-control-allow-origin': '*' } });
+  });
+  for (const day of ['2026-10-18', '2026-10-19', '2026-12-31', '2027-01-04']) {
+    await roll.clock.setFixedTime(new Date(day + 'T11:00:00+07:00'));
+    await roll.reload();
+    await roll.waitForFunction((d) => JSON.parse(localStorage['dz.lastCheckDay']) === d, day);
+  }
+  assert.deepEqual(ranges, [
+    '20261012-20261101',
+    '20261019-20261108',
+    '20261228-20270117',
+    '20270104-20270124',
+  ]);
+  check(
+    await roll.evaluate(
+      () =>
+        JSON.parse(localStorage['dz.lessons']).filter((l) => l.date === '2026-11-02').length === 1 &&
+        JSON.parse(localStorage['dz.homework']).length === 6,
+    ),
+    'Monday rollover, New Year and homework retention',
+  );
+  await roll.close();
   const probe = await open(true, true, 360);
   const empty = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//RU\r\nEND:VCALENDAR\r\n';
   let response = { body: empty };
@@ -374,7 +419,7 @@ async function tests() {
   check((await run()).includes('Пустой ответ'), 'blank response is not a holiday');
   response = { body: empty.replace('END:VCALENDAR', 'BEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR') };
   check((await run()).includes('разобрать'), 'broken event is not a holiday');
-  response = { body: ics };
+  response = { body: oversized };
   check(
     (await run()).includes('Пар: ' + count) && (await probe.locator('.probe').count()) === 1,
     'direct site success and lesson count',
@@ -429,7 +474,7 @@ async function tests() {
       direct.includes('Пар: 0') &&
       direct.includes('мс') &&
       options.responseType === 'text' &&
-      options.url.endsWith('/?file=2129441855.ics') &&
+      options.url.endsWith('/?date=20261012-20261101&file=2129441855.ics') &&
       options.headers.Accept.includes('text/calendar') &&
       options.connectTimeout > 0 &&
       options.readTimeout > 0,
@@ -488,7 +533,9 @@ async function tests() {
   await probe.click('#btn-menu');
   await probe.click('#download-ics');
   check(
-    await probe.evaluate(() => window.browserDownload.endsWith('/?file=2129441855.ics')),
+    await probe.evaluate(() =>
+      window.browserDownload.endsWith('/?date=20261012-20261101&file=2129441855.ics'),
+    ),
     'Android external browser receives export URL',
   );
   await probe.evaluate((text) => window.receiveICS({ text }), empty);

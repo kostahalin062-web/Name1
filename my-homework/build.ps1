@@ -38,7 +38,7 @@ try {
  }
  $file='android/app/build.gradle'
  $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
- $code=20005
+ $code=20006
  $g=(Get-Content $file -Raw) -replace 'versionCode 1\b',"versionCode $code" -replace 'versionName "1\.0"',('versionName "'+$version+'"')
  $g += "`ndependencies { implementation 'org.chromium.net:cronet-bundled:500.1.0' }`n"
  Set-Content $file $g -NoNewline
