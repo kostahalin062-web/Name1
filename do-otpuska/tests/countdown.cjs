@@ -37,6 +37,11 @@ const { pathToFileURL } = require('node:url');
     await advance(1200);
     const old = await read();
     verify(await p.evaluate(() => {
+      const aircraft = plane.getBoundingClientRect();
+      const walker = soldier.getBoundingClientRect();
+      return aircraft.width <= innerWidth * .62 && walker.height >= 47 && walker.right < aircraft.left;
+    }), 'uniform stays visible in front of the smaller aircraft');
+    verify(await p.evaluate(() => {
       const door = doorPanel.getBoundingClientRect();
       const railsBox = rails.getBoundingClientRect();
       return !!(doorPanel.compareDocumentPosition(stairs) & Node.DOCUMENT_POSITION_FOLLOWING)

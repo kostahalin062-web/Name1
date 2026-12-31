@@ -86,14 +86,18 @@
   function placeSoldier(progress) {
     lastProgress = progress;
     const g = geom();
-    // Walk diagonally away from the viewer. Project equal steps in world space
-    // through reciprocal depth so the screen speed falls near the aircraft.
-    const near = 1.75;
+    // Keep uniform details readable on the nearer lane. Only the last steps
+    // before boarding bring the soldier back to the aircraft's physical scale.
+    const boarding = phase === 'board';
+    const near = 1.32;
     const projected = (near * progress) / (1 + (near - 1) * progress);
     const depth = 1 - projected;
-    const scale = passengerScale(g.k) * (1 + (near - 1) * depth);
-    const down = Math.min(24, parseFloat(getComputedStyle(soldier).bottom) * 0.37) * depth;
-    const x = 14 + (g.foot - FEET - 14) * projected;
+    const laneHeight = clamp(innerWidth * 0.13, 47, 66);
+    const scale = boarding ? passengerScale(g.k) : laneHeight * (1 + (near - 1) * depth) / SOLDIER_H;
+    const lane = Math.min(24, parseFloat(getComputedStyle(soldier).bottom) * 0.37);
+    const down = boarding ? 0 : lane * (0.46 + 0.54 * depth);
+    const stop = g.foot - FEET - (boarding ? 0 : laneHeight * 0.45);
+    const x = 14 + (stop - 14) * projected;
     soldier.style.left = x + 'px';
     soldier.style.transform = 'translateY(' + down + 'px) scale(' + scale + ')';
     $('route').style.width = progress * 100 + '%';
