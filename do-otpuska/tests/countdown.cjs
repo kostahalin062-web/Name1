@@ -101,6 +101,14 @@ const { pathToFileURL } = require('node:url');
         ),
         season,
       );
+      verify(await p.evaluate((season) => {
+        const visible = selector => getComputedStyle(soldier.querySelector(selector)).display !== 'none';
+        const cuff = getComputedStyle(soldier.querySelector('.sarm .forearm')).stroke;
+        return visible('.winter') === (season === 'winter') &&
+          visible('.mild') === (season !== 'winter') &&
+          visible('.long-cuff') === (season !== 'summer') &&
+          (cuff === 'rgb(239, 171, 117)') === (season === 'summer');
+      },season), 'uniform and salute sleeve: ' + season);
     }
     await p.setViewportSize({ width: 320, height: 568 });
     await advance(400);

@@ -33,7 +33,7 @@
   #fx { z-index: 5; }
 
   :root { --base:calc(var(--sb) + clamp(43px,8.5vh,80px)); --groundH:calc(var(--base) + clamp(70px,13vh,126px));
-    --pw:min(70vw,460px,45vh); --ink:#fff9e9; --shade:rgba(13,49,86,.45); --coat:#71805b; --sleeve:#596543; --glove:#e9a978 }
+    --pw:min(70vw,460px,45vh); --ink:#fff9e9; --shade:rgba(13,49,86,.45); }
   .wrap {position:relative;z-index:2;display:flex;align-items:center;flex-direction:column;text-align:center;
     padding:calc(env(safe-area-inset-top) + clamp(35px,8vh,95px)) 12px 0;color:var(--ink);text-shadow:0 2px 6px var(--shade);pointer-events:none}
   .title {font:600 clamp(13px,3.8vw,22px) Unbounded,sans-serif;letter-spacing:.065em;max-width:76vw;overflow-wrap:anywhere;line-height:1.24}
@@ -179,12 +179,18 @@
   #secret,#back {color:#fff5cb;border:1px solid #f6e8b347;background:#32485c;padding:12px;border-radius:15px;font:600 15px Manrope}
   #secret {width:100%;margin-top:12px}
   #back {position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:14px;z-index:6;background:#172b49e0}
-  .cold,.scarf{display:none}
-  [data-season=winter]{--coat:#7c9485;--sleeve:#657972;--glove:#453e3b}
-  [data-season=winter] .cold,[data-season=winter] .scarf,[data-season=autumn] .scarf{display:inline}
-  [data-season=spring]{--coat:#467660;--sleeve:#3a6258}
-  [data-season=summer]{--coat:#83934e;--sleeve:#edb07b}
-  [data-season=autumn]{--coat:#8a7246;--sleeve:#75613f}
+  /* Офисная форма: тёплый, летний и демисезонный варианты. */
+  #soldier {--cloth:#40583f;--cuff:#354936;--hand:#f6b079;--arm:7;--edge:#192d29}
+  #soldier .winter {display:none}
+  [data-season=winter] #soldier {--cloth:#304937;--cuff:#263b32;--hand:#262836;--arm:9}
+  [data-season=winter] #soldier .winter {display:inline}
+  [data-season=winter] #soldier .mild {display:none}
+  [data-season=summer] #soldier {--cloth:#516b45;--cuff:#efab75;--arm:5.7}
+  [data-season=summer] #soldier .long-cuff {display:none}
+  #soldier .forearm {stroke:var(--cuff);stroke-width:var(--arm);stroke-linecap:round;fill:none}
+  #soldier .thigh.f, #soldier .uarm.f {filter:brightness(.72)}
+  #soldier.salute .thigh.f,#soldier.waving .thigh.f {transform:translateY(-1px) rotate(8deg)}
+  #soldier.salute .thigh.n,#soldier.waving .thigh.n {transform:translateY(-1px) rotate(-5deg)}
   .actor {filter:brightness(var(--exposure,1)) drop-shadow(0 2px 1px #15233f30)}
   .pshadow,.sshadow {transform-origin:center;scale:var(--stretch,1) 1}
   .cabin {opacity:var(--lamps,0)}
@@ -334,75 +340,131 @@
     <div class="bubble">Здравия желаю!</div>
     <svg viewBox="0 0 48 80" aria-hidden="true">
       <defs>
-        <pattern id="camo" width="6" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="#737c50"/>
-          <rect x="0" y="0" width="2" height="1" fill="#4e5734"/><rect x="3" y="1" width="2" height="2" fill="#3b4229"/>
-          <rect x="1" y="3" width="1" height="2" fill="#959a6c"/><rect x="4" y="4" width="2" height="1" fill="#4e5734"/>
-          <rect x="2" y="5" width="1" height="1" fill="#3b4229"/><rect x="5" y="2" width="1" height="1" fill="#959a6c"/>
-          <rect x="0" y="4" width="1" height="1" fill="#5c4a32"/><rect x="3" y="3" width="1" height="1" fill="#5c4a32"/>
-        </pattern>
-        <pattern id="camoD" width="6" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="#596240"/>
-          <rect x="0" y="0" width="2" height="1" fill="#3d4429"/><rect x="3" y="1" width="2" height="2" fill="#2c3220"/>
-          <rect x="1" y="3" width="1" height="2" fill="#727853"/><rect x="4" y="4" width="2" height="1" fill="#3d4429"/>
-          <rect x="5" y="2" width="1" height="1" fill="#727853"/><rect x="3" y="3" width="1" height="1" fill="#4a3b28"/>
-        </pattern>
-        <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#000" stop-opacity=".32"/><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/>
+        <linearGradient id="pants">
+          <stop stop-color="#29392e"/><stop offset=".62" stop-color="#435b3d"/><stop offset="1" stop-color="#55694a"/>
         </linearGradient>
-        <linearGradient id="bag" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#5f5a38"/><stop offset="1" stop-color="#857e52"/>
+        <linearGradient id="uniformLight">
+          <stop stop-color="#081d17" stop-opacity=".45"/><stop offset=".55" stop-color="#081d17" stop-opacity="0"/>
+          <stop offset="1" stop-color="#ffe4a8" stop-opacity=".2"/>
         </linearGradient>
-      </defs>
-<g class="bodyg" stroke-linejoin="round">
- <g class="uarm f"><path d="M25 29L25 39" stroke="#344450" stroke-width="8" stroke-linecap="round"/>
- <g class="farm f"><path d="M25 38L27 48" stroke="var(--sleeve)" stroke-width="6.8" stroke-linecap="round"/><path d="M23 45L30 44" stroke="#233542" stroke-width="2"/><ellipse cx="28" cy="50" rx="3.1" ry="3.8" fill="var(--glove)"/></g>
- <path d="M22 30H28V35L25 37L22 35Z" fill="#284238"/><path d="M23 32H27" stroke="#ffc669" stroke-width="1.5"/></g><g class="thigh f">
- <path d="M19 44H30L28 63H20Z" fill="#294448"/>
- <path d="M19 49H27V55H19Z" fill="#74815b"/>
- <g class="shin"><path d="M20 59H28L27 74H21Z" fill="#4b5439"/>
- <path d="M20 68H28L29 74L35 76L36 79H19Z" fill="#192637"/><path d="M20 78H35M24 71H28" stroke="#a8865c" stroke-width="1.5"/></g></g><g class="thigh n">
- <path d="M19 44H30L28 63H20Z" fill="#556244"/>
- <path d="M19 49H27V55H19Z" fill="#74815b"/>
- <g class="shin"><path d="M20 59H28L27 74H21Z" fill="#4b5439"/>
- <path d="M20 68H28L29 74L35 76L36 79H19Z" fill="#192637"/><path d="M20 78H35M24 71H28" stroke="#a8865c" stroke-width="1.5"/></g></g>
- <path d="M14 24Q4 23 5 35L6 47L16 49L20 26Z" fill="#704635" stroke="#302c2e" stroke-width="1.4"/>
- <rect x="4" y="34" width="10" height="10" rx="2" fill="#a16b42"/><path d="M6 38H13M9 35V41" stroke="#e0aa63" stroke-width="1.5"/>
- <rect x="4" y="23" width="16" height="7" rx="3" fill="#77805a" stroke="#334438"/><path d="M9 23V30M15 23V30" stroke="#40362b" stroke-width="2"/>
- <path d="M18 22L29 23Q35 24 35 38L36 48Q26 51 14 47L15 30Z" fill="var(--coat)" stroke="#22313b" stroke-width="1.4"/>
- <path d="M32 27L34 44L28 46L28 29Z" fill="#fff5c02f"/>
- <path d="M29 26L30 47" stroke="#323436" stroke-width="1.4"/>
- <path d="M15 42H35V46H15Z" fill="#43352c"/><path d="M30 43H34V45H30Z" fill="#ffc16e"/>
- <path d="M17 25L31 42" stroke="#393327" stroke-width="3"/><path d="M30 32H35V37H30Z" fill="#545737"/>
- <path d="M22 18H30V25H22Z" fill="#b77450"/>
- <path d="M17 12Q18 2 30 5Q37 6 36 14L39 17L36 18Q36 24 30 23L21 21Z" fill="#f3b07b" stroke="#5d3d37" stroke-width="1"/>
- <path d="M18 19Q11 4 25 3L35 6L34 11L28 10L25 17L21 15L22 20Z" fill="#493127"/>
- <circle cx="23" cy="16" r="2.6" fill="#df8e67"/>
- <path d="M32 14V15M31 12H34" stroke="#29232d" stroke-width="1.8" stroke-linecap="round"/>
- <path d="M32 20Q34 21 36 19" fill="none" stroke="#8f4435"/>
- <ellipse cx="30" cy="17.5" rx="2" ry="1.2" fill="#e88061"/>
- <path d="M15 10L14 3L31 2L36 7L42 9L34 11L28 9Z" fill="var(--coat)" stroke="#263b32" stroke-width="1.5"/>
- <path d="M28 4L30 8L25 6L31 5L27 9Z" fill="#ffb751"/>
- <g class="cold"><path d="M15 11Q12 2 25 1Q36 0 37 10L26 11L22 19H17Z" fill="#46515a"/><path d="M15 9L36 8" stroke="#acb8b2" stroke-width="4"/></g>
- <path class="scarf" d="M17 20L34 23L33 28L20 25L10 34L8 30L15 23Z" fill="#bd562d"/>
- <g class="uarm n"><path d="M25 29L25 39" stroke="var(--coat)" stroke-width="8" stroke-linecap="round"/>
- <g class="farm n"><path d="M25 38L27 48" stroke="var(--sleeve)" stroke-width="6.8" stroke-linecap="round"/><path d="M23 45L30 44" stroke="#233542" stroke-width="2"/><ellipse cx="28" cy="50" rx="3.1" ry="3.8" fill="var(--glove)"/></g>
- <path d="M22 30H28V35L25 37L22 35Z" fill="#284238"/><path d="M23 32H27" stroke="#ffc669" stroke-width="1.5"/></g>
-
-        <!-- рука, которой машет из двери (поверх головы) -->
-        <g class="warm">
-          <path d="M25.6 29.4 L33.6 22.6" stroke="url(#camo)" stroke-width="5.4" stroke-linecap="round"/>
-          <g class="wfa">
-            <path d="M33.6 22.6 L35.4 13" stroke="url(#camo)" stroke-width="4.8" stroke-linecap="round"/>
-            <circle cx="35.7" cy="10.8" r="2.5" fill="#efbf98"/>
-            <rect x="34.9" y="7" width="1.6" height="3" rx=".8" fill="#efbf98"/>
-          </g>
+        <linearGradient id="fur" x1="0" x2=".45" y1="0" y2="1">
+          <stop stop-color="#879095"/><stop offset=".48" stop-color="#555d65"/><stop offset="1" stop-color="#2a333f"/>
+        </linearGradient>
+        <g id="cockade">
+          <ellipse rx="2.7" ry="3.3" fill="#ffdb6c" stroke="#624323" stroke-width=".7"/>
+          <ellipse rx="1.5" ry="2.1" fill="#935124"/>
+          <path d="M0 -1.65L.48 -.5 1.6 -.4 .7 .4 1 1.5 0 .85 -1 1.5 -.7 .4 -1.6 -.4 -.48 -.5Z" fill="#ffe89b"/>
         </g>
-        <!-- рука при отдании чести (поверх головы) -->
+        <g id="sleeveTop">
+          <path d="M19.6 37.6L20 29Q20 24 25 24Q30 24 30 30L30.3 37.9Z" fill="var(--cloth)" stroke="var(--edge)"/>
+          <path d="M20 37H30" stroke="#81936a" stroke-width="1"/>
+          <path d="M20 28L21 25H29L30 28Z" fill="#334932" stroke="#829062" stroke-width=".8"/>
+          <circle cx="27.8" cy="26.4" r=".75" fill="#fad27c"/>
+          <path d="M21.5 29H28.6V34L25 36L21.5 34Z" fill="#26372c" stroke="#d7bb6b" stroke-width=".6"/>
+          <path d="M22 30H28" stroke="white" stroke-width="1.4"/>
+          <path d="M22 31.4H28" stroke="#3568ce" stroke-width="1.4"/>
+          <path d="M22 32.8H28" stroke="#ea4d43" stroke-width="1.4"/>
+          <circle cx="25" cy="34.4" r=".7" fill="#efcb75"/>
+        </g>
+      </defs>
+      <g class="bodyg" stroke-linejoin="round">
+        <g class="uarm f">
+        <g class="farm f">
+          <path d="M25 37L26.8 47" class="forearm"/>
+          <path d="M23.8 46L30 45.4" stroke="#1b2926" stroke-width="2.4" class="long-cuff"/>
+          <path d="M24.5 47L29.6 46Q33 49 30.5 52Q26 54 25 51L23.8 50Z" fill="var(--hand)" stroke="#3b3029" stroke-width=".8"/>
+        </g>
+        <use href="#sleeveTop"/>
+        </g>
+        <g class="thigh f">
+        <path d="M18 45Q23 43 30 45L29 58 30 62 20 63 18 55Z" fill="url(#pants)" stroke="#192921"/>
+        <path d="M22 48L23 59M28 52L29 59" stroke="#688063" stroke-width=".8"/>
+        <g class="shin">
+          <path d="M19 60L29 59 29 69 30 74H19L20 69Z" fill="url(#pants)" stroke="#192921"/>
+          <path d="M20 60L26 62 19 63M20 68L28 70 20 71" fill="#213328"/>
+          <path d="M20 70H29L30 74 35 75Q37 76 36 79H19Z" fill="#17212b" stroke="#111a24"/>
+          <path d="M20 78H36M29 75L34 76M25 72H29" stroke="#65707a" stroke-width="1.1"/>
+        </g>
+        </g>
+        <g class="thigh n">
+        <path d="M18 45Q23 43 30 45L29 58 30 62 20 63 18 55Z" fill="url(#pants)" stroke="#192921"/>
+        <path d="M22 48L23 59M28 52L29 59" stroke="#688063" stroke-width=".8"/>
+        <g class="shin">
+          <path d="M19 60L29 59 29 69 30 74H19L20 69Z" fill="url(#pants)" stroke="#192921"/>
+          <path d="M20 60L26 62 19 63M20 68L28 70 20 71" fill="#213328"/>
+          <path d="M20 70H29L30 74 35 75Q37 76 36 79H19Z" fill="#17212b" stroke="#111a24"/>
+          <path d="M20 78H36M29 75L34 76M25 72H29" stroke="#65707a" stroke-width="1.1"/>
+        </g>
+        </g>
+        <!-- Прямой крой, отложной воротник и карман с клапаном. -->
+        <g class="mild">
+          <path d="M19 23L30 22Q36 24 36 34L35 42 36 47Q28 49 15 47L16 41 15 29Q15 25 19 23Z" fill="var(--cloth)" stroke="var(--edge)" stroke-width="1.45"/>
+          <path d="M16 28L19 24L33 24L35 46H16Z" fill="url(#uniformLight)"/>
+          <path d="M18 24L30 28L27 32L17 26Z" fill="#789165" stroke="#203022"/>
+          <path d="M30 27L34 24L36 30Z" fill="#9ea877" stroke="#263b26"/>
+          <path d="M32.5 28V46M15 44H35" stroke="#253a2b" stroke-width="1.3"/>
+          <path d="M26 33H32V39H26Z" fill="#40583a" stroke="#263924"/>
+          <path d="M25.5 33H32.5V35L28.7 36L25.5 35Z" fill="#84946a" stroke="#203527" stroke-width=".65"/>
+          <path d="M26 31H32" stroke="#e8c77a" stroke-width="1.3"/>
+          <path d="M18 40L23 37" stroke="#263825" stroke-width="1.6"/>
+        </g>
+        <!-- Утеплённая куртка с ветрозащитной планкой и меховой опушкой. -->
+        <g class="winter">
+          <path d="M16 23L31 22Q38 24 37 37L36 40 38 54Q26 57 11 53L13 39 12 30Z" fill="#324d3b" stroke="#152824" stroke-width="1.6"/>
+          <path d="M16 25L33 24L36 53H12Z" fill="url(#uniformLight)"/>
+          <path d="M14 39H34M13 51Q24 54 37 52" stroke="#1f3729" stroke-width="1.2"/>
+          <path d="M32 25L34 54" stroke="#1d342a" stroke-width="3.8"/>
+          <path d="M32 26L34 54" stroke="#72836b"/>
+          <path d="M17 42H29V50H17Z" fill="#49614c" stroke="#1b3028"/>
+          <path d="M17 42H29L27 45H18Z" fill="#708569" stroke="#1b3028" stroke-width=".9"/>
+          <path d="M13 37Q4 33 11 23L20 19L27 25Z" fill="#243d2f" stroke="#152723"/>
+          <path d="M9 33Q4 28 9 25L9 22L13 22L14 19L21 18L24 22L18 24L16 27L13 27L13 31Z" fill="#d2bd99" stroke="#6b5b4b" stroke-width="1.2"/>
+          <path d="M18 21L36 20L35 27L30 30L19 26Z" fill="#526952" stroke="#192b24"/>
+        </g>
+        <path d="M21 16H30V25L24 23L21 23Z" fill="#c47b4e"/>
+        <path d="M17 11Q18 3 30 5Q37 6 36 14L39 17L36 18Q36 24 30 23L21 21Z" fill="#f3b07b" stroke="#613f2b" stroke-width="1"/>
+        <path d="M18 19Q11 4 25 3L35 6L34 11L28 10L25 17L21 15L22 20Z" fill="#493127"/>
+        <circle cx="23" cy="16" r="2.6" fill="#df8e67"/>
+        <path d="M32 14V15M31 12H34" stroke="#29232d" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M32 20Q34 21 36 19" fill="none" stroke="#8f4435"/>
+        <ellipse cx="30" cy="17.5" rx="2" ry="1.2" fill="#e88061"/>
+        <!-- Зелёная офисная кепка с околышем, козырьком и кокардой. -->
+        <g class="mild">
+          <path d="M14 11L14 5Q14 2 20 2L33 1Q36 1 36 4L37 10L18 13Z" fill="#456c38" stroke="#192e20" stroke-width="1.45"/>
+          <path d="M15 5Q21 3 35 3" fill="none" stroke="#90ad67" stroke-width="1.1"/>
+          <path d="M15 10Q23 11 36 8L36 10L16 13Z" fill="#1e3528"/>
+          <path d="M29 10L36 8L44 10Q44 13 29 11Z" fill="#2c502c" stroke="#172c20" stroke-width="1"/>
+          <path d="M36 9L43 10" stroke="#95b873"/>
+          <circle cx="20" cy="10.7" r="1" fill="#e2bb57"/>
+          <use href="#cockade" transform="translate(32 5.9) scale(.83)"/>
+        </g>
+        <g class="winter">
+          <path d="M13 14L13 7Q13 1 21 1H32Q37 2 37 10L27 12L23 20L14 17Z" fill="url(#fur)" stroke="#1b2634" stroke-width="1.4"/>
+          <path d="M13 9L23 4L25 12L22 19L16 18Z" fill="#444d56" stroke="#2c343c"/>
+          <path d="M24 10L25 4Q29 1 37 3L38 11L26 12Z" fill="url(#fur)" stroke="#232c36"/>
+          <path d="M14 6L18 4L21 5M27 4L32 3L35 4" stroke="#a9acac" stroke-width="1.3" fill="none"/>
+          <use href="#cockade" transform="translate(33 7)"/>
+        </g>
+        <g class="uarm n">
+        <g class="farm n">
+          <path d="M25 37L26.8 47" class="forearm"/>
+          <path d="M23.8 46L30 45.4" stroke="#1b2926" stroke-width="2.4" class="long-cuff"/>
+          <path d="M24.5 47L29.6 46Q33 49 30.5 52Q26 54 25 51L23.8 50Z" fill="var(--hand)" stroke="#3b3029" stroke-width=".8"/>
+        </g>
+        <use href="#sleeveTop"/>
+        </g>
+        <!-- При приветствии и в двери сохраняется рукав выбранного сезона. -->
+        <g class="warm">
+          <g class="wfa">
+            <path d="M34 23L41 13" class="forearm"/>
+            <path d="M38 13L38 9L40 10L42 6Q47 7 44 13L42 15Z" fill="var(--hand)" stroke="#392c26" stroke-width=".8"/>
+          </g>
+          <use href="#sleeveTop" transform="rotate(-126 25 28.5)"/>
+        </g>
         <g class="sarm">
-          <path d="M25.6 29.4 L34 23.2" stroke="url(#camo)" stroke-width="5.4" stroke-linecap="round"/>
-          <path d="M34 23.2 L33 14.4" stroke="url(#camo)" stroke-width="4.8" stroke-linecap="round"/>
-          <path d="M31 10.6 Q34.6 10.4 35 12.6 Q34.4 14.6 32.4 14.6 Q30.8 14 31 10.6 Z" fill="#efbf98"/>
+          <path d="M35 26L41 15" class="forearm"/>
+          <path d="M39 16L35 11L38 10.6L44 14L43 17Z" fill="var(--hand)" stroke="#392c26" stroke-width=".7"/>
+          <use href="#sleeveTop" transform="rotate(-105 25 28.5)"/>
         </g>
       </g>
     </svg>
