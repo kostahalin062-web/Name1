@@ -1,0 +1,114 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мои смены</title><link rel="stylesheet" href="dialogs.css"><link rel="stylesheet" href="style.css"></head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<path id="cal" d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M3 10h18M8 3v4m8-4v4M8 15l3 3 5-5"/>
+<path id="graph" d="M4 20V10m8 10V4m8 16v-7"/>
+<path id="set" d="M3 7h3m6 0h9M3 17h9m6 0h3M6 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0m6 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/>
+<path id="pen" d="M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4"/>
+<path id="arrow" d="M9 5l7 7-7 7"/>
+<path id="down" d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+</defs></svg>
+<main>
+<header><h1 id="heading">Мои смены</h1><button id="today">Сегодня</button></header>
+<div id="dash">
+<button id="periodChip"><svg><use href="#cal"/></svg><span id="periodText"></span><svg style="transform:rotate(90deg);width:15px"><use href="#arrow"/></svg></button>
+<button id="totalsBtn"><span>Заработок за период</span><strong id="totalMoney"></strong><span id="totalHours"></span><span id="count"></span></button>
+<button id="rateBtn"><span>Ставка</span><b id="rateText"></b><svg><use href="#pen"/></svg></button>
+<div class="month"><button id="prev" aria-label="Предыдущий месяц"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button><h2 id="title"></h2><button id="next" aria-label="Следующий месяц"><svg><use href="#arrow"/></svg></button></div>
+<section id="calendar">
+<div class="weekdays"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+<div id="grid"></div><p id="legend" hidden>Оранжевая точка — своя ставка на день</p><p>Нажмите на дату, чтобы добавить или изменить смену</p></section>
+<section id="stats" hidden>
+<article><h3>Доход по месяцам</h3><div id="chart"></div><p id="caption"></p></article>
+<article><h3>За выбранный период</h3><div id="details"></div></article></section></div>
+<section id="prefs" hidden>
+<article><h3>Оформление</h3><div class="tabs" id="themes"><button>Системное</button><button>Светлое</button><button>Тёмное</button></div></article>
+<article><h3>Резервная копия</h3><p>Смены, ставка, период и тема сохраняются в файл JSON. Выберите место для хранения копии.</p>
+<button class="line" id="export"><svg><use href="#down"/></svg>Сохранить копию</button>
+<button class="line" id="import"><svg style="transform:rotate(180deg)"><use href="#down"/></svg>Восстановить из файла</button></article>
+<p>Мои смены · 2.0.0</p></section>
+</main>
+<nav><button class="on"><svg><use href="#cal"/></svg>Календарь</button><button><svg><use href="#graph"/></svg>Статистика</button><button><svg><use href="#set"/></svg>Настройки</button></nav>
+<div class="backdrop" id="restore"><div class="sheet"><h2>Восстановить данные?</h2><p id="info"></p><div class="actions"><button class="btn" data-close>Отмена</button><button class="btn primary" id="accept">Восстановить</button></div></div></div>
+
+<!-- Смена -->
+<div class="backdrop" id="dayModal">
+  <div class="sheet">
+    <h2 id="dayTitle"></h2>
+    <div class="tabs">
+      <button id="tabHours" class="on">Количество часов</button>
+      <button id="tabTime">По времени</button>
+    </div>
+    <div id="paneHours">
+      <label class="f" for="hoursInp">Сколько часов отработано</label>
+      <input class="inp" id="hoursInp" type="number" inputmode="decimal" min="0" max="24" step="0.5" placeholder="0">
+      <div class="quick" id="quick"></div>
+    </div>
+    <div id="paneTime" class="hidden">
+      <div class="row">
+        <div><label class="f" for="fromInp">С</label><input class="inp" id="fromInp" type="time" value="09:00"></div>
+        <div><label class="f" for="toInp">До</label><input class="inp" id="toInp" type="time" value="18:00"></div>
+      </div>
+      <div style="margin-top:12px">
+        <label class="f" for="breakInp">Перерыв, минут (не оплачивается)</label>
+        <input class="inp" id="breakInp" type="number" inputmode="numeric" min="0" step="5" placeholder="0">
+      </div>
+    </div>
+    <label class="opt"><input id="own" type="checkbox"><span>Своя ставка на этот день</span></label>
+<div id="override" hidden><label class="f" for="customRate">Рублей за час</label><input id="customRate" class="inp" type="number" inputmode="decimal" min="0" step="0.01"></div>
+<div class="calc" id="dayCalc"></div>
+    <div class="actions">
+      <button class="btn danger" id="dayDelete">Удалить</button>
+      <button class="btn" data-close>Отмена</button>
+      <button class="btn primary" id="daySave">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ставка -->
+<div class="backdrop" id="rateModal">
+  <div class="sheet">
+    <h2>Стандартная ставка</h2><p>Действует на все смены, кроме дней со своей ставкой.</p>
+    <label class="f" for="rateInp">Рублей за час</label>
+    <input class="inp" id="rateInp" type="number" inputmode="decimal" min="0" step="1" placeholder="0">
+    <div class="actions">
+      <button class="btn" data-close>Отмена</button>
+      <button class="btn primary" id="rateSave">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Период -->
+<div class="backdrop" id="periodModal">
+  <div class="sheet">
+    <h2>Период подсчёта</h2>
+    <label class="opt"><input type="radio" name="pm" value="month">
+      <div><div class="t">Календарный месяц</div><div class="d">С 1 по последнее число</div></div></label>
+
+    <label class="opt"><input type="radio" name="pm" value="cycle">
+      <div><div class="t">С числа по число</div><div class="d">Например, с 5 по 5 — повторяется каждый месяц</div></div></label>
+    <div class="sub" id="subCycle">
+      <div class="row">
+        <div><label class="f" for="cycStart">С числа</label><input class="inp" id="cycStart" type="number" inputmode="numeric" min="1" max="31"></div>
+        <div><label class="f" for="cycEnd">По число</label><input class="inp" id="cycEnd" type="number" inputmode="numeric" min="1" max="31"></div>
+      </div>
+      <div class="note" id="cycNote"></div>
+    </div>
+
+    <label class="opt"><input type="radio" name="pm" value="custom">
+      <div><div class="t">Свои даты</div><div class="d">Любой промежуток</div></div></label>
+    <div class="sub" id="subCustom">
+      <div class="row">
+        <div><label class="f" for="cusFrom">С</label><input class="inp" id="cusFrom" type="date"></div>
+        <div><label class="f" for="cusTo">По</label><input class="inp" id="cusTo" type="date"></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" data-close>Отмена</button>
+      <button class="btn primary" id="periodSave">Применить</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script></body></html>

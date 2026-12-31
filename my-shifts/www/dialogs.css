@@ -1,0 +1,35 @@
+/* модальные окна */
+  .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;
+    justify-content:center;z-index:10}
+  .backdrop.open{display:flex}
+  .sheet{width:100%;max-width:520px;background:var(--card);border-radius:22px 22px 0 0;
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom));animation:up .18s ease-out}
+  @keyframes up{from{transform:translateY(40px);opacity:.3}to{transform:none;opacity:1}}
+  .sheet h2{margin:0 0 14px;font-size:19px}
+  .tabs{display:flex;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:14px}
+  .tabs button{flex:1;padding:10px;border-radius:9px;color:var(--muted);font-size:15px}
+  .tabs button.on{background:var(--card2);color:var(--text);font-weight:600}
+  label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .inp{width:100%;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;
+    color:var(--text);padding:13px 14px;font-size:20px;outline:none}
+  .inp:focus{border-color:var(--accent)}
+  .row{display:flex;gap:10px}
+  .row>div{flex:1}
+  .quick{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .quick button{background:var(--card2);border-radius:10px;padding:8px 14px;font-size:15px}
+  .quick button:active{background:var(--line)}
+  .calc{margin-top:14px;padding:12px 14px;background:var(--bg);border-radius:12px;font-size:15px;color:var(--muted)}
+  .calc b{color:var(--text)}
+  .actions{display:flex;gap:10px;margin-top:16px}
+  .btn{flex:1;padding:14px;border-radius:14px;font-size:16px;font-weight:600;background:var(--card2)}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.danger{background:transparent;color:var(--danger);flex:0 0 auto;padding:14px 12px}
+  .hidden{display:none!important}
+  .opt{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+  .opt:last-of-type{border-bottom:0}
+  .opt input[type=radio]{width:20px;height:20px;accent-color:var(--accent)}
+  .opt .t{font-size:16px}
+  .opt .d{font-size:13px;color:var(--muted)}
+  .sub{padding:4px 0 8px 36px}
+  .sub .inp{font-size:17px;padding:10px 12px}
+  .note{font-size:13px;color:var(--muted);margin-top:8px}

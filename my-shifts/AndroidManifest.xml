@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.smeny.app" android:versionCode="20000" android:versionName="2.0.0">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+<application android:allowBackup="false" android:icon="@drawable/icon" android:label="Мои смены" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:enableOnBackInvokedCallback="false">
+<activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize" android:windowSoftInputMode="adjustResize">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+</activity></application></manifest>
