@@ -409,17 +409,33 @@ function airportArt({ width: W, height: H, horizon: Y, base, scale, season, hour
   box(0, top, B, bottom - top, grad(top, bottom, tone('#77858b', '#354961'), tone('#4c5c6e', '#142336')));
   for (let i = 0; i < [1500, 1000, 600][quality]; i++)
     box(r(0, B), r(top, bottom), r(0.4, 4), r(0.3, 0.9), pick(['#fff9df33', '#0e193a36']));
-  for (let x = -15; x < B; x += 76) path([x, top, x - 25, bottom], steel, 1);
+  // Project the paving joints from one vanishing point. Unit spacing at
+  // wheel contact grows toward the viewer, as do the edge lights.
+  const eye = Y - 18 * U;
+  const depthAt = (y) => (y - eye) / (base - eye);
+  const project = (x, y) => B / 2 + (x - B / 2) * depthAt(y);
+  for (let x = -B; x < B * 2; x += 74) {
+    path([project(x, top), top, project(x, bottom), bottom], steel, 0.85);
+  }
+  for (let y = top + 6; y < bottom; y += 16 * depthAt(y) ** 2) {
+    box(0, y, B, 0.65, '#172a414d');
+  }
   for (const y of [top + 3, bottom - 4]) {
     box(0, y, B, 1.5, cream);
-    for (let x = 9; x < B; x += 29) {
-      box(x - 1, y - 3, 3, 4, steel);
-      glow(x, y - 3, 10, y < base ? '#ffcd6a' : '#63ceff', lamps);
-      oval(x, y - 3, 1.8, 1.4, mix(cream, '#fffef1', lamps));
+    const k = depthAt(y);
+    for (let x = 9; x < B; x += 32 * k) {
+      box(x - k, y - 3 * k, 2 * k, 4 * k, steel);
+      glow(x, y - 3 * k, 10 * k, y < base ? '#ffcd6a' : '#63ceff', lamps);
+      oval(x, y - 3 * k, 1.8 * k, 1.4 * k, mix(cream, '#fffef1', lamps));
     }
   }
-  for (let x = 0; x < B; x += 67)
-    path([x, base + 8, x + 40, base + 8, x + 38, base + 11, x - 2, base + 11], '#ffffe8ad');
+  for (let x = -67; x < B + 67; x += 67) {
+    const y = base + 8;
+    path(
+      [project(x, y), y, project(x + 40, y), y, project(x + 40, y + 3), y + 3, project(x, y + 3), y + 3],
+      '#ffffe8ad',
+    );
+  }
   if (spring)
     for (let i = 0; i < 16; i++) {
       const x = r(0, B),

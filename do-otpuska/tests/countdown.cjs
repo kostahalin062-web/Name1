@@ -36,21 +36,30 @@ const { pathToFileURL } = require('node:url');
     });
     await advance(1200);
     const old = await read();
+    verify(await p.evaluate(() => {
+      const door = doorPanel.getBoundingClientRect();
+      const railsBox = rails.getBoundingClientRect();
+      return !!(doorPanel.compareDocumentPosition(stairs) & Node.DOCUMENT_POSITION_FOLLOWING)
+        && railsBox.right < door.left && stairs.getBoundingClientRect().right >= door.right;
+    }), 'near-side stairs reach the door without blocking it');
     await p.evaluate(() => {
       const ctx = document.getElementById('sky').getContext('2d');
       const draw = ctx.drawImage.bind(ctx);
       window.displacements = [];
       ctx.drawImage = (image, x, y, w, h) => {
-        if(w === innerWidth + 56 && y > 0) window.displacements.push(x);
+        if (w === innerWidth + 56 && y > 0) window.displacements.push(x);
         draw(image, x, y, w, h);
       };
       dispatchEvent(new DeviceOrientationEvent('deviceorientation', { gamma: 23 }));
     });
     await advance(480);
-    verify(await p.evaluate(() => {
-      const [mountain,city,forest,apron] = window.displacements.slice(-4);
-      return mountain < city && city < forest && forest < apron && apron > -22;
-    }), 'tilt moves four layers at different speeds');
+    verify(
+      await p.evaluate(() => {
+        const [mountain, city, forest, apron] = window.displacements.slice(-4);
+        return mountain < city && city < forest && forest < apron && apron > -22;
+      }),
+      'tilt moves four layers at different speeds',
+    );
 
     verify(
       await p.evaluate(() => d.textContent === '30' && pct.textContent.includes('49%')),
@@ -113,9 +122,7 @@ const { pathToFileURL } = require('node:url');
     await p.evaluate(() => back.click());
     await advance(200);
     verify(
-      await p.evaluate(
-        () => friend.hidden && !document.body.classList.contains('home') && !soldier.style.visibility,
-      ),
+      await p.evaluate(() => !document.body.classList.contains('home') && !soldier.style.visibility),
       'early return',
     );
     await p.evaluate(() => {
@@ -124,8 +131,26 @@ const { pathToFileURL } = require('node:url');
     });
     await advance(13100);
     verify(
-      await p.evaluate(() => soldier.classList.contains('waving') && !friend.hidden && !citysign.hidden),
-      'Barnaul landing and reunion',
+      await p.evaluate(
+        () => soldier.classList.contains('waving') && !document.querySelector('#friend') && !citysign.hidden,
+      ),
+      'Barnaul landing with only the passenger',
+    );
+    verify(
+      await p.evaluate(() => {
+        const aircraft = plane.getBoundingClientRect();
+        const door = doorPanel.getBoundingClientRect();
+        // Use the animation's final pose even with a virtual test clock.
+        soldier.getAnimations().forEach((a) => a.finish());
+        const actor = soldier.getBoundingClientRect();
+        return (
+          Math.abs((aircraft.left + aircraft.right) / 2 - innerWidth / 2) < 2 &&
+          Math.abs(actor.bottom - door.bottom) < 2 &&
+          actor.height <= door.height &&
+          Math.abs(actor.left + actor.width / 2 - door.left - door.width / 2) < 2
+        );
+      }),
+      'centered landing and passenger feet on sill',
     );
     if (process.env.TRIP_SCREEN) await p.screenshot({ path: process.env.TRIP_SCREEN });
     await p.evaluate(() => back.click());

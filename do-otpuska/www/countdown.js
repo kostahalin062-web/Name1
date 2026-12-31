@@ -62,8 +62,7 @@
     planeEl = $('plane'),
     pctEl = $('pct'),
     shadowEl = $('pshadow'),
-    scene = $('scene'),
-    friend = $('friend');
+    scene = $('scene');
 
   /* ---------- геометрия сцены ---------- */
   const VBW = 340,
@@ -72,8 +71,7 @@
     DOOR_X = 92,
     SILL = 50,
     DOOR_H = 40;
-  const SOLDIER_W = 42,
-    SOLDIER_H = 70,
+  const SOLDIER_H = 70,
     FEET = 21;
   function geom() {
     const sr = scene.getBoundingClientRect(),
@@ -82,15 +80,22 @@
     return { k, foot: pr.left - sr.left + STAIR_FOOT * k };
   }
 
+  // Match a standing passenger to the cabin door in the same SVG units as the stairs.
+  const passengerScale = (k) => (DOOR_H * 0.9 * k) / SOLDIER_H;
   let lastProgress = 0;
   function placeSoldier(progress) {
     lastProgress = progress;
     const g = geom();
-    const startX = 12,
-      endX = g.foot - FEET - 1;
-    const x = startX + (endX - startX) * progress;
+    // Walk diagonally away from the viewer. Project equal steps in world space
+    // through reciprocal depth so the screen speed falls near the aircraft.
+    const near = 1.75;
+    const projected = (near * progress) / (1 + (near - 1) * progress);
+    const depth = 1 - projected;
+    const scale = passengerScale(g.k) * (1 + (near - 1) * depth);
+    const down = Math.min(24, parseFloat(getComputedStyle(soldier).bottom) * 0.37) * depth;
+    const x = 14 + (g.foot - FEET - 14) * projected;
     soldier.style.left = x + 'px';
-    pctEl.style.left = Math.max(50, x + SOLDIER_W / 2) + 'px';
+    soldier.style.transform = 'translateY(' + down + 'px) scale(' + scale + ')';
     $('route').style.width = progress * 100 + '%';
     pctEl.textContent = 'пройдено ' + Math.floor(progress * 100) + '%';
   }
@@ -126,12 +131,13 @@
     pctEl.classList.add('gone');
     // подъём по трапу: сначала по ступеням, потом по площадке к двери
     const k = geom().k;
-    const s = (DOOR_H * k * 1.05) / SOLDIER_H;
+    const s = passengerScale(k);
+    soldier.classList.add('aboard');
     const up = soldier.animate(
       [
-        { transform: 'translate(0,0) scale(1)' },
+        { transform: 'translate(0,0) scale(' + s + ')' },
         {
-          transform: `translate(${(STAIR_TOP - STAIR_FOOT) * k}px, ${-SILL * k}px) scale(${((1 + s) / 2) * 0.92})`,
+          transform: `translate(${(STAIR_TOP - STAIR_FOOT) * k}px, ${-SILL * k}px) scale(${s})`,
           offset: 0.72,
         },
         { transform: `translate(${(DOOR_X - STAIR_FOOT) * k}px, ${-SILL * k}px) scale(${s})` },
@@ -213,7 +219,7 @@
     planeEl.style.transform = `translate(${x}px, ${y}px) rotate(${rot}deg) scale(${sc})`;
     planeEl.style.opacity = op;
     const lift = -y;
-    shadowEl.style.transform = `translateX(${x}px) scaleX(${clamp(1 - lift / 300, 0.3, 1)})`;
+    shadowEl.style.transform = `translateX(${x}px) scaleX(${sc * clamp(1 - lift / 300, 0.3, 1)})`;
     shadowEl.style.opacity = clamp(1 - lift / 70, 0, 1) * op;
   }
 
@@ -224,7 +230,7 @@
     const vw = innerWidth,
       vh = innerHeight;
     const g0 = { x: r.left + r.width * 0.706, y: r.top + r.height * 0.986 };
-    const parkLeft = Math.max(vw * 0.3, 100); // место слева для встречающего
+    const parkLeft = (vw - r.width) / 2;
     const P = { x: g0.x + (parkLeft - r.left), y: g0.y };
     const roll = vw * 0.12;
     const T = { x: P.x + roll, y: g0.y };
@@ -293,7 +299,7 @@
     applyPlane(x, y, rot, sc, op);
   }
 
-  /* ---------- встреча ---------- */
+  /* ---------- прилёт в Барнаул ---------- */
   async function startHome() {
     const my = ++runId;
     home = true;
@@ -309,7 +315,6 @@
     soldier.classList.remove('salute', 'ready', 'gone', 'left', 'waving');
     soldier.style.visibility = 'hidden';
     planeEl.classList.add('closed', 'gearup', 'll');
-    friend.hidden = false;
     await new Promise((res) => startLanding(res));
     if (my !== runId) return;
     await wait(500);
@@ -317,15 +322,15 @@
     planeEl.classList.remove('closed'); // дверь открывается, подъезжает трап
     await wait(900);
     if (my !== runId) return;
-    // Пассажир появляется в двери и машет в ответ
+    // Солдатик приветствует Барнаул из двери самолёта
     const sr = scene.getBoundingClientRect(),
       pr = planeEl.getBoundingClientRect(),
       k = pr.width / VBW;
     soldier.style.transition = 'none';
-    soldier.style.left = pr.left - sr.left + STAIR_FOOT * k - FEET - 1 + 'px';
+    soldier.style.left = pr.left - sr.left + STAIR_FOOT * k - FEET + 'px';
     soldier.classList.add('left', 'waving');
     soldier.style.visibility = '';
-    const s = (DOOR_H * k * 1.05) / SOLDIER_H,
+    const s = passengerScale(k),
       door = `translate(${(DOOR_X - STAIR_FOOT) * k}px, ${-SILL * k}px) scale(${s})`;
     soldier.animate(
       [
@@ -346,13 +351,15 @@
     flight = null;
     particles.length = 0;
     soldier.getAnimations().forEach((a) => a.cancel());
-    soldier.classList.remove('gone', 'salute');
+    soldier.classList.remove('gone', 'salute', 'aboard');
     pctEl.classList.remove('gone');
     if (landing && !landing.stopped) landing.onStop();
     landing = null;
     soldier.classList.remove('left', 'waving');
     soldier.style.transition = '';
+    soldier.style.transform = '';
     soldier.style.visibility = '';
+    soldier.classList.add('ready');
     planeEl.classList.remove('closed', 'll', 'gearup');
     planeEl.style.transform = '';
     planeEl.style.opacity = '';
@@ -409,7 +416,7 @@
   }
 
   function showDone(on) {
-    document.querySelector('.track').hidden = on;
+    document.querySelector('.progress').hidden = on;
     $('counter').hidden = on;
     $('done').hidden = !on;
   }
@@ -516,7 +523,7 @@
   $('back').onclick = () => {
     home = false;
     document.body.classList.remove('home');
-    $('back').hidden = $('welcome').hidden = $('citysign').hidden = friend.hidden = true;
+    $('back').hidden = $('welcome').hidden = $('citysign').hidden = true;
     resetScene();
     tick();
   };
@@ -976,6 +983,5 @@
   visibility();
   requestAnimationFrame(() => {
     soldier.classList.add('ready');
-    pctEl.classList.add('ready');
   });
 })();
