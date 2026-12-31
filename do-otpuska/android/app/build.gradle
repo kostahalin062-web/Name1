@@ -10,10 +10,8 @@ android {
         versionCode 20000
         if (project.hasProperty("standalone")) {
             applicationIdSuffix ".diagnostic"
-            manifestPlaceholders = [tripTitle:"До отпуска · тест"]
-        } else {
-            manifestPlaceholders = [tripTitle:"@string/title_activity_main"]
         }
+        manifestPlaceholders = [tripTitle:"@string/title_activity_main"]
         versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
